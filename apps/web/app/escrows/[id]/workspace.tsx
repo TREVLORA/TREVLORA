@@ -3,20 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { sha256, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { sha256, TrevloraApiError, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
-import { CONTRACT_ID, NETWORK, termsKey, tokenSymbol } from "@/lib/config";
+import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
 import { deadlinePassed, percent, roleOf, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
 import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
-import { errorText } from "@/components/toast";
+import { DocContent } from "@/components/doc-content";
+import { errorText, useToast } from "@/components/toast";
 
 export function EscrowWorkspace() {
   const { id } = useParams<{ id: string }>();
-  const { address, trevlora } = useWallet();
+  const { address, trevlora, docs: docsClient } = useWallet();
   const [escrow, setEscrow] = useState<EscrowView | null>(null);
+  const [documents, setDocuments] = useState<EscrowDocuments | null>(null);
+  const [docsState, setDocsState] = useState<"idle" | "needs-signin" | "loading" | "error">("idle");
+  const [docsError, setDocsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EscrowEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -44,6 +48,45 @@ export function EscrowWorkspace() {
       cancelled = true;
     };
   }, [trevlora, id, validId, version]);
+
+  const isMember = !!escrow && roleOf(escrow, address) !== "viewer";
+
+  // Load stored documents for the parties. Never opens the wallet by itself.
+  useEffect(() => {
+    if (!escrow || !docsClient || !isMember) return;
+    let cancelled = false;
+    docsClient
+      .getDocuments(escrow.id, { interactive: false })
+      .then((d) => {
+        if (cancelled) return;
+        setDocuments(d);
+        setDocsState("idle");
+      })
+      .catch((e) => {
+        if (cancelled) return;
+        if (e instanceof TrevloraApiError && e.status === 401) setDocsState("needs-signin");
+        else {
+          setDocsState("error");
+          setDocsError(errorText(e));
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [escrow, docsClient, isMember]);
+
+  /** Sign in (wallet prompt) and load documents, or retry after an error. */
+  const loadDocuments = useCallback(async () => {
+    if (!escrow || !docsClient) return;
+    setDocsState("loading");
+    try {
+      setDocuments(await docsClient.getDocuments(escrow.id));
+      setDocsState("idle");
+    } catch (e) {
+      setDocsState("error");
+      setDocsError(errorText(e));
+    }
+  }, [escrow, docsClient]);
 
   const { run, pending } = useAction(reload);
 
@@ -133,10 +176,31 @@ export function EscrowWorkspace() {
             </div>
           </Card>
 
+          {isMember && (
+            <TermsCard
+              escrow={escrow}
+              role={role}
+              documents={documents}
+              state={docsState}
+              error={docsError}
+              onLoad={loadDocuments}
+            />
+          )}
+
           <section className="space-y-3">
             <h2 className="font-medium">Milestones</h2>
             {escrow.milestones.map((m) => (
-              <MilestoneRow key={m.index} escrow={escrow} m={m} role={role} symbol={symbol} run={run} pending={pending} />
+              <MilestoneRow
+                key={m.index}
+                escrow={escrow}
+                m={m}
+                role={role}
+                symbol={symbol}
+                run={run}
+                pending={pending}
+                documents={documents}
+                onDocsChanged={loadDocuments}
+              />
             ))}
           </section>
 
@@ -194,6 +258,8 @@ function MilestoneRow({
   symbol,
   run,
   pending,
+  documents,
+  onDocsChanged,
 }: {
   escrow: EscrowView;
   m: MilestoneView;
@@ -201,8 +267,11 @@ function MilestoneRow({
   symbol: string;
   run: Run;
   pending: string | null;
+  documents: EscrowDocuments | null;
+  onDocsChanged: () => void;
 }) {
-  const { trevlora } = useWallet();
+  const { trevlora, docs } = useWallet();
+  const toast = useToast();
   const [delivery, setDelivery] = useState("");
   const [split, setSplit] = useState("");
   const funded = escrow.status === "Funded";
@@ -232,9 +301,13 @@ function MilestoneRow({
       </div>
 
       {m.submission && (
-        <p className="text-xs text-slate-500">
-          Delivery fingerprint: <span className="break-all font-mono">{m.submission}</span>
-        </p>
+        <Deliveries
+          escrow={escrow}
+          m={m}
+          role={role}
+          documents={documents}
+          onUploaded={onDocsChanged}
+        />
       )}
       {m.status === "Disputed" && m.disputedBy && (
         <p className="rounded-md bg-rose-50 px-2.5 py-1.5 text-xs text-rose-900">
@@ -250,16 +323,26 @@ function MilestoneRow({
               className="flex w-full flex-wrap items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (delivery.trim())
-                  run(key("submit"), "Delivery submitted for review.", () => trevlora.submitMilestone(id, m.index, delivery.trim())).then(
-                    () => setDelivery(""),
-                  );
+                const content = delivery.trim();
+                if (!content) return;
+                // Keep a local copy so the upload can be retried if the service is unreachable.
+                localStorage.setItem(deliveryKey(id, m.index), content);
+                run(key("submit"), "Delivery submitted on-chain.", () => trevlora.submitMilestone(id, m.index, content)).then(async (res) => {
+                  if (!res) return;
+                  setDelivery("");
+                  try {
+                    await docs?.uploadDelivery(id, m.index, content);
+                    onDocsChanged();
+                  } catch (err) {
+                    toast({ kind: "error", message: `Submitted, but the delivery text wasn't saved for the client (${errorText(err)}). Retry from the milestone.` });
+                  }
+                });
               }}
             >
               <div className="min-w-60 flex-1">
                 <Field
                   label={m.status === "Submitted" ? "Replace delivery" : "Deliver this milestone"}
-                  hint="Link to the work. Only its fingerprint goes on-chain, so send the link to the client too."
+                  hint="A link or a note describing the work. Only its fingerprint goes on-chain. The text itself is shared privately with the client and any arbiter."
                 >
                   <Input value={delivery} onChange={(e) => setDelivery(e.target.value)} placeholder="https://…" />
                 </Field>
@@ -464,6 +547,169 @@ function Party({ label, value }: { label: string; value: string }) {
     <div>
       <p className="text-xs text-slate-500">{label}</p>
       <Address value={value} />
+    </div>
+  );
+}
+
+function TermsCard({
+  escrow,
+  role,
+  documents,
+  state,
+  error,
+  onLoad,
+}: {
+  escrow: EscrowView;
+  role: Role;
+  documents: EscrowDocuments | null;
+  state: "idle" | "needs-signin" | "loading" | "error";
+  error: string | null;
+  onLoad: () => void;
+}) {
+  const { docs } = useWallet();
+  const toast = useToast();
+  const [uploading, setUploading] = useState(false);
+  // Only mounted client-side after the escrow loads, so localStorage is available.
+  const [local] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : localStorage.getItem(termsKey(escrow.id)),
+  );
+
+  async function upload() {
+    if (!docs || !local) return;
+    setUploading(true);
+    try {
+      await docs.uploadTerms(escrow.id, local);
+      toast({ kind: "success", message: "Terms saved for the other parties." });
+      onLoad();
+    } catch (e) {
+      toast({ kind: "error", message: errorText(e) });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <Card className="space-y-2">
+      <h2 className="font-medium">Agreement terms</h2>
+      {state === "needs-signin" && (
+        <>
+          <p className="text-sm text-slate-600">
+            The full text is private to the parties. Sign in with your wallet to read it. This is a free signature, not a payment.
+          </p>
+          <Button variant="secondary" onClick={onLoad}>
+            Sign in to view
+          </Button>
+        </>
+      )}
+      {state === "loading" && (
+        <p className="flex items-center gap-2 text-sm text-slate-500">
+          <Spinner /> Loading…
+        </p>
+      )}
+      {state === "error" && (
+        <p className="text-sm text-rose-700">
+          Couldn&apos;t reach the document service: {error}{" "}
+          <button className="underline" onClick={onLoad}>
+            Try again
+          </button>
+        </p>
+      )}
+      {state === "idle" && documents?.terms && <DocContent content={documents.terms.content} hash={documents.terms.hash} />}
+      {state === "idle" && documents && !documents.terms && (
+        <>
+          <p className="text-sm text-slate-600">
+            {role === "client"
+              ? "The written terms haven't been saved for the other parties yet."
+              : "The client hasn't shared the written terms yet. Only their fingerprint is on-chain."}
+          </p>
+          {role === "client" && local && (
+            <Button variant="secondary" loading={uploading} onClick={upload}>
+              Save terms for the freelancer
+            </Button>
+          )}
+          {role === "client" && !local && (
+            <p className="text-xs text-slate-500">
+              This browser doesn&apos;t have the original text. Upload it from the browser where you created the escrow.
+            </p>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+function Deliveries({
+  escrow,
+  m,
+  role,
+  documents,
+  onUploaded,
+}: {
+  escrow: EscrowView;
+  m: MilestoneView;
+  role: Role;
+  documents: EscrowDocuments | null;
+  onUploaded: () => void;
+}) {
+  const { docs } = useWallet();
+  const toast = useToast();
+  const [uploading, setUploading] = useState(false);
+  const member = role !== "viewer";
+  const all = (documents?.deliveries ?? []).filter((d) => d.milestone === m.index);
+  const current = all.find((d) => d.current);
+  const earlier = all.filter((d) => !d.current).reverse();
+
+  async function retry() {
+    const local = localStorage.getItem(deliveryKey(escrow.id, m.index));
+    if (!docs || !local) return;
+    setUploading(true);
+    try {
+      await docs.uploadDelivery(escrow.id, m.index, local);
+      toast({ kind: "success", message: "Delivery saved for the client." });
+      onUploaded();
+    } catch (e) {
+      toast({ kind: "error", message: errorText(e) });
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  return (
+    <div className="space-y-2 rounded-lg bg-slate-50 p-3">
+      <p className="text-xs font-medium text-slate-500">Delivery</p>
+      {current ? (
+        <DocContent content={current.content} hash={current.hash} />
+      ) : member && documents ? (
+        <div className="space-y-1">
+          <p className="text-sm text-slate-600">
+            {role === "freelancer"
+              ? "The delivery text hasn't been saved for the client yet."
+              : "The freelancer hasn't shared the delivery text yet."}
+          </p>
+          {role === "freelancer" && typeof window !== "undefined" && localStorage.getItem(deliveryKey(escrow.id, m.index)) && (
+            <Button variant="secondary" loading={uploading} onClick={retry}>
+              Save delivery for the client
+            </Button>
+          )}
+        </div>
+      ) : (
+        <p className="text-xs text-slate-500">
+          {member ? "Sign in to view the delivery." : "Private to the parties."}
+        </p>
+      )}
+      <p className="break-all text-xs text-slate-400">
+        Fingerprint: <span className="font-mono">{m.submission}</span>
+      </p>
+      {earlier.length > 0 && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-slate-600">Earlier submissions ({earlier.length})</summary>
+          <div className="mt-2 space-y-3">
+            {earlier.map((d) => (
+              <DocContent key={d.hash} content={d.content} hash={d.hash} />
+            ))}
+          </div>
+        </details>
+      )}
     </div>
   );
 }

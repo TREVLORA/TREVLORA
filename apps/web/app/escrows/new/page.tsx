@@ -7,6 +7,7 @@ import { toBaseUnits, fromBaseUnits } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
+import { errorText, useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 
 interface MilestoneDraft {
@@ -36,7 +37,8 @@ export default function NewEscrowPage() {
 
 function NewEscrowForm({ address }: { address: string }) {
   const router = useRouter();
-  const { trevlora } = useWallet();
+  const { trevlora, docs } = useWallet();
+  const toast = useToast();
   const { run, pending } = useAction();
 
   const [freelancer, setFreelancer] = useState("");
@@ -95,7 +97,7 @@ function NewEscrowForm({ address }: { address: string }) {
     e.preventDefault();
     setTouched(true);
     if (!valid) return;
-    const id = await run("create", "Escrow created. Fund it to start the work.", () =>
+    const created = await run("create", "Escrow created. Fund it to start the work.", () =>
       trevlora.createEscrow({
         freelancer: freelancer.trim(),
         token,
@@ -109,8 +111,15 @@ function NewEscrowForm({ address }: { address: string }) {
         })),
       }),
     );
-    if (id !== undefined) {
+    if (created) {
+      const id = created.value;
+      // Keep a local copy first, so the upload can be retried from the escrow page.
       localStorage.setItem(termsKey(id), terms);
+      try {
+        await docs?.uploadTerms(id, terms);
+      } catch (e) {
+        toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
+      }
       router.push(`/escrows/${id}`);
     }
   }
@@ -120,7 +129,7 @@ function NewEscrowForm({ address }: { address: string }) {
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">New escrow</h1>
         <p className="text-sm text-slate-600">
-          You are the client. Creating the escrow records the agreement on-chain. Nothing is charged until you fund it.
+          You are the client. Creating the escrow records the agreement on-chain and asks your wallet to sign in to the document service once. Nothing is charged until you fund it.
         </p>
       </div>
 
@@ -152,7 +161,7 @@ function NewEscrowForm({ address }: { address: string }) {
         <Field
           label="Terms of the work"
           error={show("terms")}
-          hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint is stored on-chain. Share this text with the freelancer, who can check it against the fingerprint."
+          hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint goes on-chain. The full text is stored privately where only you, the freelancer and any arbiter can read it, and each of you can check it against the fingerprint."
         >
           <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" />
         </Field>

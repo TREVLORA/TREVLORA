@@ -1,6 +1,9 @@
 import { Asset } from "@stellar/stellar-sdk";
 import { TESTNET, usdcContractId, type NetworkConfig } from "@trevlora/sdk";
 
+/** Trevlora document service (apps/api). Stores terms and delivery links. */
+export const API_URL = process.env.NEXT_PUBLIC_TREVLORA_API_URL ?? "http://localhost:8787";
+
 export const NETWORK: NetworkConfig = TESTNET;
 
 /** Trevlora escrow contract on Stellar Testnet (see scripts/deploy-testnet.sh). */
@@ -30,4 +33,9 @@ export function tokenSymbol(id: string): string {
 /** localStorage key for agreement text the creator typed (only its hash is on-chain). */
 export function termsKey(id: bigint | string) {
   return `trevlora:terms:${CONTRACT_ID}:${id}`;
+}
+
+/** localStorage key for a delivery the freelancer typed, kept so an upload can be retried. */
+export function deliveryKey(id: bigint | string, milestone: number) {
+  return `trevlora:delivery:${CONTRACT_ID}:${id}:${milestone}`;
 }

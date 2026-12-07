@@ -1,11 +1,14 @@
 # @trevlora/web
 
-The Trevlora web app: a Next.js 16 app that talks directly to the escrow contract through `@trevlora/sdk` and a connected Stellar wallet. It has no backend.
+The Trevlora web app: a Next.js 16 app that talks to the escrow contract through `@trevlora/sdk` and a connected Stellar wallet, and to the document service in [`apps/api`](../api) for agreement text and delivery links.
 
 ```bash
 pnpm --filter @trevlora/sdk build   # once, or after SDK changes
+pnpm --filter @trevlora/api dev     # document service on :8787 (separate terminal)
 pnpm --filter @trevlora/web dev
 ```
+
+Set `NEXT_PUBLIC_TREVLORA_API_URL` if the API isn't at `http://localhost:8787`. Without the API the app still works, but the parties can't read each other's terms and deliveries.
 
 By default it uses the Testnet contract `CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO`. To point it at your own deployment, set `NEXT_PUBLIC_TREVLORA_CONTRACT_ID` (`./scripts/deploy-testnet.sh` writes it to `.env.testnet`).
 

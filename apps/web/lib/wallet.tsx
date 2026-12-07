@@ -1,8 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { Trevlora } from "@trevlora/sdk";
-import { CONTRACT_ID, NETWORK } from "./config";
+import { Trevlora, TrevloraDocs } from "@trevlora/sdk";
+import { API_URL, CONTRACT_ID, NETWORK } from "./config";
 
 type Kit = typeof import("@creit.tech/stellar-wallets-kit").StellarWalletsKit;
 
@@ -13,6 +13,8 @@ interface WalletState {
   disconnect: () => Promise<void>;
   /** Client bound to the connected wallet (read-only when disconnected). */
   trevlora: Trevlora;
+  /** Document service client for the connected wallet; null when disconnected. */
+  docs: TrevloraDocs | null;
 }
 
 const WalletContext = createContext<WalletState | null>(null);
@@ -48,7 +50,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     const { walletId } = JSON.parse(saved) as { walletId: string };
     loadKit(walletId)
       .then(async (kit) => {
-        const { address } = await kit.getAddress();
+        // getAddress() only reads the kit's in-memory state, which is empty after a reload.
+        const { address } = await kit.fetchAddress();
         setAddress(address);
       })
       .catch(() => localStorage.removeItem(STORAGE_KEY));
@@ -91,9 +94,25 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [address],
   );
 
+  const docs = useMemo(
+    () =>
+      address
+        ? new TrevloraDocs({
+            apiUrl: API_URL,
+            publicKey: address,
+            storage: sessionStorage,
+            signTransaction: async (xdr, opts) => {
+              const kit = await loadKit();
+              return kit.signTransaction(xdr, { networkPassphrase: NETWORK.networkPassphrase, address, ...opts });
+            },
+          })
+        : null,
+    [address],
+  );
+
   const value = useMemo(
-    () => ({ address, connecting, connect, disconnect, trevlora }),
-    [address, connecting, connect, disconnect, trevlora],
+    () => ({ address, connecting, connect, disconnect, trevlora, docs }),
+    [address, connecting, connect, disconnect, trevlora, docs],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
