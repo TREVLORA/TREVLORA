@@ -15,12 +15,17 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 - Web: light and dark mode with a header switch (follows the system setting, remembers your choice, no flash on load).
 - Web: the Trevlora logo, and a landing page with a scrolling "how it works" timeline, live Testnet escrows, a roles overview and an FAQ. Animations respect `prefers-reduced-motion`.
 - `@trevlora/cli` for reading escrows from a terminal.
+- Browser end-to-end tests (Playwright): smoke tests on every pull request, and a wallet-to-payment journey on Testnet with a fake wallet, in its own workflow.
+- `docs/audit-readiness.md`: where a reviewer should look, and which tests pin each risk area.
+- Contributor onboarding: difficulty labels, a richer task template, and how to test and what is out of scope on every open issue.
 
 ### Changed
 - **New Testnet contract** `CCNQ6JQW…S44MUN` (the interface changed). The previous deployments are abandoned.
 - `create_escrow` takes a `review_period` argument.
 
 ### Fixed
+- Documentation said the API had no rate limiting, although sign-in and uploads are limited. It now describes what exists.
+- The `cancel_escrow` docs said the client alone could cancel before funding. The code lets either party cancel before funding and only the freelancer after, and a new test pins every case. No behavior changed.
 - SDK reported contract errors such as `ReviewPeriodNotElapsed` as `TransactionFailed`; they are now identified by name.
 
 ## Earlier work
