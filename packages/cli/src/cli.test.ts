@@ -59,3 +59,26 @@ describe("get", () => {
     }
   });
 });
+
+describe("list", () => {
+  it("prints an aligned table", async () => {
+    const out = await run(["list"], reader());
+    const lines = out.split("\n");
+    expect(lines[0]).toMatch(/^ID\s+STATUS\s+TOTAL\s+CLIENT\s+FREELANCER$/);
+    expect(lines[1]).toMatch(/^#7\s+Funded\s+300\s+GCLIE…LIENT\s+GFREE…FREE$/);
+    expect(lines).toHaveLength(3);
+  });
+  it("passes the filters through", async () => {
+    const r = reader();
+    await run(["list", "--party", "GABC", "--limit", "5"], r);
+    expect(r.listEscrows).toHaveBeenCalledWith({ party: "GABC", limit: 5 });
+  });
+  it("says so when nothing matches", async () => {
+    expect(await run(["list"], reader({ listEscrows: async () => [] }))).toBe("No escrows found.");
+  });
+  it("rejects a bad --limit", async () => {
+    for (const bad of ["0", "-2", "x", "1.5"]) {
+      await expect(run(["list", "--limit", bad], reader()), bad).rejects.toThrow(/--limit/);
+    }
+  });
+});
