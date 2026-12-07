@@ -9,3 +9,8 @@ body {
   background: #f8fafc;
   color: #0f172a;
 }
+
+/* Theme @trevlora/ui to match the app's emerald brand. */
+:root {
+  --tv-accent: #059669;
+}
