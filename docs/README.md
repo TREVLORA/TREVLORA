@@ -33,6 +33,7 @@ Start with the section that matches what you want to do.
 |---|---|
 | [Security model](security.md) | Trust assumptions, enforced rules and known limitations |
 | [Audit readiness](audit-readiness.md) | Where each security property lives in the code and tests |
+| [Self-review](self-review.md) | Findings from our own review of the contract (not an audit) |
 | [Security policy](../SECURITY.md) | How to report a vulnerability |
 
 ## Contribute

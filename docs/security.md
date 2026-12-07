@@ -30,6 +30,7 @@
 - **Arbiter trust.** An arbiter can split a disputed milestone however it decides. Choose one both sides trust, or leave it out.
 - **Off-chain terms.** The contract stores only hashes of the agreement and deliveries. The document service (`apps/api`) stores the text. It only accepts text matching the on-chain hash and shows it only to the escrow's parties, and clients re-check every hash, so it can't alter a document unnoticed. It **can read** them, though: they are not end-to-end encrypted. Keep sensitive material out of terms and deliveries, and keep your own copy of the originals.
 - **Basic rate limiting.** The document service limits sign-in per IP and uploads per wallet, in memory and per process. It is abuse protection, not a guarantee. Add a gateway for shared or stricter limits (see [deployment](deployment.md)).
+- **Self-review findings.** A review of the contract found issues to settle before mainnet, such as approval not being bound to a specific submission. See [self-review](self-review.md).
 - **Storage TTL.** Escrows untouched for about 120 days need their TTL extended or restored.
 
 ## Reporting
