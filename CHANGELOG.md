@@ -12,6 +12,9 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 - Document service: rate limiting (per IP on sign-in, per wallet on uploads).
 - Docs: FAQ, glossary, event reference, state diagrams, HTTP API reference.
 - Testnet example for auto-approval (`examples/auto-approval`).
+- Web: light and dark mode with a header switch (follows the system setting, remembers your choice, no flash on load).
+- Web: the Trevlora logo, and a landing page with a scrolling "how it works" timeline, live Testnet escrows, a roles overview and an FAQ. Animations respect `prefers-reduced-motion`.
+- `@trevlora/cli` for reading escrows from a terminal.
 
 ### Changed
 - **New Testnet contract** `CCNQ6JQW…S44MUN` (the interface changed). The previous deployments are abandoned.
