@@ -49,7 +49,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `AUTH_RATE_LIMIT` | `30` | Sign-in requests per IP per window (`0` = off) |
 | `UPLOAD_RATE_LIMIT` | `20` | Document uploads per wallet per window (`0` = off) |
 | `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
-| `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy that sets it, or callers can spoof it |
+| `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy that appends to it, or callers can spoof it. The last entry is the one used |
 
 Limits are kept in memory, so with several instances each enforces its own count. Over the limit, the API answers `429` with a `Retry-After` header.
 | `PORT` | `8787` | |
