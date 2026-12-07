@@ -1,7 +1,8 @@
 import Link from "next/link";
 import type { EscrowView } from "@trevlora/sdk";
 import { tokenSymbol } from "@/lib/config";
-import { percent, pendingActions } from "@/lib/escrow-logic";
+import { pendingActions } from "@/lib/escrow-logic";
+import { FundsBar } from "@trevlora/ui";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "./status";
 import { shortAddress } from "./address";
 
@@ -10,8 +11,6 @@ export function EscrowCard({ escrow, address }: { escrow: EscrowView; address: s
   const actions = pendingActions(escrow, address);
   const role = address === escrow.client ? "Client" : address === escrow.freelancer ? "Freelancer" : "Arbiter";
   const counterparty = address === escrow.client ? escrow.freelancer : escrow.client;
-  const paid = percent(escrow.releasedAmount, escrow.totalAmount);
-  const refunded = percent(escrow.refundedAmount, escrow.totalAmount);
 
   return (
     <Link
@@ -31,10 +30,7 @@ export function EscrowCard({ escrow, address }: { escrow: EscrowView; address: s
         <EscrowStatusBadge status={escrow.status} />
       </div>
 
-      <div className="mt-3 flex h-1.5 overflow-hidden rounded-full bg-slate-100">
-        <div className="bg-emerald-500" style={{ width: `${paid}%` }} />
-        <div className="bg-violet-400" style={{ width: `${refunded}%` }} />
-      </div>
+      <FundsBar escrow={escrow} thin className="mt-3" symbol={symbol} />
       <p className="mt-1.5 text-xs text-slate-500 tabular-nums">
         {escrow.releasedAmount} paid · {escrow.remainingAmount} locked
       </p>

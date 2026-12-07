@@ -4,9 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { canClaimAutoApproval, sha256, TrevloraApiError, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { claimableAt, deadlinePassed, percent, reviewPeriodLabel, roleOf, timeUntil, type Role } from "@/lib/escrow-logic";
+import { claimableAt, deadlinePassed, reviewPeriodLabel, roleOf, timeUntil, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -169,11 +170,7 @@ export function EscrowWorkspace() {
               <Amount label="Refunded to client" value={escrow.refundedAmount} symbol={symbol} />
               <Amount label="Locked in contract" value={escrow.remainingAmount} symbol={symbol} />
             </div>
-            <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-slate-100">
-              <div className="bg-emerald-500" style={{ width: `${percent(escrow.releasedAmount, escrow.totalAmount)}%` }} />
-              <div className="bg-violet-400" style={{ width: `${percent(escrow.refundedAmount, escrow.totalAmount)}%` }} />
-              <div className="bg-sky-300" style={{ width: `${percent(escrow.remainingAmount, escrow.totalAmount)}%` }} />
-            </div>
+            <FundsBar escrow={escrow} showRemaining symbol={symbol} className="mt-4" />
           </Card>
 
           {isMember && (
