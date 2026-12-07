@@ -644,7 +644,7 @@ function TermsCard({
           </button>
         </p>
       )}
-      {state === "idle" && documents?.terms && <DocContent content={documents.terms.content} hash={documents.terms.hash} />}
+      {state === "idle" && documents?.terms && <DocContent content={documents.terms.content} onChain={escrow.termsHash} />}
       {state === "idle" && documents && !documents.terms && (
         <>
           <p className="text-sm text-slate-600">
@@ -686,8 +686,9 @@ function Deliveries({
   const [uploading, setUploading] = useState(false);
   const member = role !== "viewer";
   const all = (documents?.deliveries ?? []).filter((d) => d.milestone === m.index);
-  const current = all.find((d) => d.current);
-  const earlier = all.filter((d) => !d.current).reverse();
+  // Decide which one is current from the chain, not from the service's `current` flag.
+  const current = all.find((d) => d.hash === m.submission);
+  const earlier = all.filter((d) => d !== current).reverse();
 
   async function retry() {
     const local = localStorage.getItem(deliveryKey(escrow.id, m.index));
@@ -708,7 +709,7 @@ function Deliveries({
     <div className="space-y-2 rounded-lg bg-slate-50 p-3">
       <p className="text-xs font-medium text-slate-500">Delivery</p>
       {current ? (
-        <DocContent content={current.content} hash={current.hash} />
+        <DocContent content={current.content} onChain={m.submission ?? null} />
       ) : member && documents ? (
         <div className="space-y-1">
           <p className="text-sm text-slate-600">
@@ -735,7 +736,7 @@ function Deliveries({
           <summary className="cursor-pointer text-slate-600">Earlier submissions ({earlier.length})</summary>
           <div className="mt-2 space-y-3">
             {earlier.map((d) => (
-              <DocContent key={d.hash} content={d.content} hash={d.hash} />
+              <DocContent key={d.hash} content={d.content} onChain={null} />
             ))}
           </div>
         </details>
