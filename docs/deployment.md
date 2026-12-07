@@ -6,7 +6,7 @@ Trevlora has three parts, and only two need hosting:
 |---|---|---|
 | Escrow contract | Stellar (already deployed on Testnet) | Deploy your own with `./scripts/deploy-testnet.sh` |
 | Document service (`apps/api`) | Any host that runs a Docker container, plus PostgreSQL | Blueprint for [Render](https://render.com) included |
-| Web app (`apps/web`) | [Vercel](https://vercel.com), or anything that runs Next.js | Config included |
+| Web app (`apps/web`) | [Vercel](https://vercel.com), or anything that runs Next.js | Config and a Dockerfile included |
 
 Deploy the API first, because the web app needs its URL.
 
@@ -50,3 +50,17 @@ On the API service, set `ALLOWED_ORIGINS` to the web app's URL (for example `htt
 - **Backups.** The document service holds the only copy of the agreement text and delivery links. Back up its database. If it's lost, escrow state and funds are safe on-chain, but parties can't read the text again until it's re-uploaded.
 - **Mainnet.** Don't. The contract hasn't been independently audited. See [security.md](security.md).
 - **Rate limiting.** The API has none. Put it behind a gateway that does.
+
+## Running everything with Docker
+
+For a local stack or a single server, `docker compose up --build` from the repository root starts PostgreSQL, the API and the web app. Change `TOKEN_SECRET` in `docker-compose.yml` before exposing it anywhere.
+
+To build the web image alone, pass the public settings as build arguments, because Next.js bakes `NEXT_PUBLIC_*` values into the client bundle:
+
+```bash
+docker build -f apps/web/Dockerfile -t trevlora-web \
+  --build-arg NEXT_PUBLIC_TREVLORA_API_URL=https://api.example.com .
+docker run -p 3000:3000 trevlora-web
+```
+
+Remember to add the web app's origin to the API's `ALLOWED_ORIGINS`.
