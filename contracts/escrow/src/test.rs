@@ -1161,3 +1161,28 @@ fn only_the_arbiter_can_split_a_dispute() {
     s.escrow.resolve_dispute(&id, &0, &s.arbiter, &50);
     assert_eq!(s.token.balance(&s.freelancer), 50);
 }
+
+#[test]
+fn cancel_after_partial_release_refunds_only_the_rest() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0);
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+    assert_eq!(s.token.balance(&s.client), 9_900);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.status, EscrowStatus::Cancelled);
+    assert_eq!(
+        esc.milestones.get(0).unwrap().status,
+        MilestoneStatus::Released
+    );
+    assert_eq!(
+        esc.milestones.get(1).unwrap().status,
+        MilestoneStatus::Refunded
+    );
+    assert_invariant(&s, id);
+}
