@@ -348,3 +348,13 @@ describe("the arbiter", () => {
     expect((await call("/escrows/1/milestones/0/delivery", a, "PUT", { content: DELIVERY })).status).toBe(403);
   });
 });
+
+describe("stale documents", () => {
+  it("does not return terms that no longer match the on-chain hash", async () => {
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    // The escrow's hash on-chain is different from what was stored.
+    escrow.termsHash = "00".repeat(32);
+    const docs = (await (await call("/escrows/1/documents", await login(freelancer))).json()) as { terms: unknown };
+    expect(docs.terms).toBeNull();
+  });
+});
