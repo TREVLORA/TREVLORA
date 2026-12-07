@@ -31,7 +31,30 @@ pnpm -r test
 
 ## Finding something to work on
 
-Issues labelled [good first issue](https://github.com/TREVLORA/TREVLORA/labels/good%20first%20issue) are scoped with hints and acceptance criteria. Docs fixes and extra tests are always welcome. Please don't open issues or PRs just to add activity.
+Issues labelled [good first issue](https://github.com/TREVLORA/TREVLORA/labels/good%20first%20issue) are scoped with hints, how to test, what is out of scope, and acceptance criteria. Docs fixes and extra tests are always welcome. Please don't open issues or PRs just to add activity.
+
+### Labels
+
+| Label | Meaning |
+|---|---|
+| `good first issue` | Scoped for a newcomer, with hints and a way to test it |
+| `help wanted` | Larger work where we'd love help |
+| `difficulty: easy` / `medium` / `hard` | A few hours / a day or two / needs design decisions |
+| `contract`, `sdk`, `api`, `web`, `testing`, `security`, `accessibility`, `documentation` | The area it touches. Security problems: use [SECURITY.md](SECURITY.md), not a public issue |
+| `needs tests` | The change can't merge without tests |
+
+### Taking an issue
+
+1. Comment that you'd like it, so two people don't do the same work. If there's no reply in a couple of days, go ahead.
+2. Ask questions on the issue early, before writing a lot of code.
+3. Keep the pull request to what the issue asks. Related ideas belong in a new issue.
+
+### What a good pull request has
+
+- It meets every box in the issue's acceptance criteria, and says how you checked.
+- Tests that fail without your change (see the table above for the commands per area).
+- Lint, typecheck and tests pass locally. CI runs the same commands.
+- For anything visible, a short note or screenshot of before and after.
 
 ## Contract changes
 
