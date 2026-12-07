@@ -30,13 +30,34 @@ async function person(kp: Keypair): Promise<Page> {
   return page;
 }
 
+/** Text of any toasts on screen. The app reports failures there. */
+async function toastText(page: Page): Promise<string> {
+  return (await page.locator('[aria-live="polite"] > div').allInnerTexts()).join(" | ");
+}
+
+/**
+ * Wait for the app to open the new escrow. If it reports a failure instead, stop at once and
+ * say what it said, rather than waiting out the timeout with no explanation.
+ */
+async function waitForNewEscrow(page: Page): Promise<string> {
+  const deadline = Date.now() + LONG.timeout;
+  while (Date.now() < deadline) {
+    if (/\/escrows\/\d+$/.test(page.url())) return page.url();
+    const toasts = await toastText(page);
+    if (/fail|error|couldn|rejected|denied|cannot|unable/i.test(toasts)) {
+      throw new Error(`Creating the escrow failed. The app said: ${toasts}`);
+    }
+    await page.waitForTimeout(500);
+  }
+  throw new Error(`Timed out waiting for the escrow page. Toasts: ${(await toastText(page)) || "none"}`);
+}
+
 async function createAndFund(page: Page, freelancerKey: Keypair): Promise<string> {
   await page.goto("/escrows/new");
   await page.getByPlaceholder("G…", { exact: true }).fill(freelancerKey.publicKey());
   await page.locator("textarea").fill(TERMS);
   await page.getByRole("button", { name: "Create escrow" }).click();
-  await page.waitForURL(/\/escrows\/\d+$/, LONG);
-  const url = page.url();
+  const url = await waitForNewEscrow(page);
   await expect(page.getByText("Waiting for the client to fund")).toBeVisible(LONG);
   await page.getByRole("button", { name: /^Fund / }).click();
   await expect(page.getByText("In progress").first()).toBeVisible(LONG);
@@ -61,8 +82,7 @@ test("client creates and funds, freelancer delivers, client approves and pays", 
   await A.getByPlaceholder("G…", { exact: true }).fill(freelancer.publicKey());
   await A.locator("textarea").fill(TERMS);
   await A.getByRole("button", { name: "Create escrow" }).click();
-  await A.waitForURL(/\/escrows\/\d+$/, LONG);
-  escrowUrl = A.url();
+  escrowUrl = await waitForNewEscrow(A);
 
   // The terms were stored by the document service and re-checked against the on-chain hash.
   await expect(A.getByText("Waiting for the client to fund")).toBeVisible(LONG);
@@ -99,9 +119,14 @@ test("a stranger sees the public escrow but none of its documents", async () => 
 });
 
 test("a dispute freezes a milestone until the client concedes", async () => {
-  const A = await person(client);
+  // Fresh accounts, so this test never races the previous one's last transaction.
+  const disputeClient = newAccount();
+  const disputeFreelancer = newAccount();
+  await Promise.all([disputeClient, disputeFreelancer].map(fundWithFriendbot));
+
+  const A = await person(disputeClient);
   A.on("dialog", (d) => d.accept());
-  const url = await createAndFund(A, freelancer);
+  const url = await createAndFund(A, disputeFreelancer);
 
   await A.getByRole("button", { name: "Raise dispute" }).first().click();
   await expect(A.getByText(/Payment is frozen until it.s settled/)).toBeVisible(LONG);
