@@ -211,6 +211,20 @@ Leave out `TREVLORA_API_URL` to skip the document service.
 </details>
 
 <details>
+<summary><b>Run the test suites</b></summary>
+
+<br>
+
+```bash
+pnpm test                                     # SDK, API, CLI, UI and web unit tests
+pnpm --filter @trevlora/web e2e               # browser smoke tests (Playwright)
+pnpm --filter @trevlora/web e2e:journey       # wallet-to-payment journey on Testnet
+```
+
+Smoke tests run on every pull request. The Testnet journey runs as its own workflow, so a Testnet outage never blocks a PR.
+</details>
+
+<details>
 <summary><b>Build, test and deploy the contract</b></summary>
 
 <br>
@@ -334,6 +348,7 @@ docs/                Architecture, contract reference, security model, integrati
 - **Accounting invariant:** for every escrow, `funded = released + refunded + remaining`, and the contract's balance equals the sum of all `remaining`. A randomized test checks this over hundreds of action sequences.
 - **No upgrade path.** Its rules can't be changed under existing escrows.
 - **Documents are verifiable, not trusted.** The document service rejects any upload whose SHA-256 doesn't match the on-chain hash, and browsers re-hash what they receive.
+- **The document service is rate limited.** Sign-in is limited per IP address and uploads per wallet. The limits are in memory, so each API process enforces its own.
 
 Known limitations, such as client inactivity and the fact that stored documents are not end-to-end encrypted, are listed honestly in **[docs/security.md](docs/security.md)**. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
