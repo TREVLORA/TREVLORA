@@ -146,3 +146,20 @@ describe("reviewPeriodLabel edge cases", () => {
     expect(reviewPeriodLabel(-5)).toBe("Off");
   });
 });
+
+
+describe("timeUntil boundaries", () => {
+  const now = new Date("2027-01-10T12:00:00Z");
+  const after = (s: number) => new Date(now.getTime() + s * 1000);
+  it("switches units exactly at the minute, hour and day", () => {
+    expect(timeUntil(after(59), now)).toBe("in 59 seconds");
+    expect(timeUntil(after(60), now)).toBe("in 1 minute");
+    expect(timeUntil(after(3599), now)).toBe("in 60 minutes");
+    expect(timeUntil(after(3600), now)).toBe("in 1 hour");
+    expect(timeUntil(after(DAY - 1), now)).toBe("in 24 hours");
+    expect(timeUntil(after(DAY), now)).toBe("in 1 day");
+  });
+  it("rounds partial seconds up so it never says now too early", () => {
+    expect(timeUntil(new Date(now.getTime() + 400), now)).toBe("in 1 second");
+  });
+});
