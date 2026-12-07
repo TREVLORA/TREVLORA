@@ -31,4 +31,6 @@ pub enum Error {
     InvalidResolution = 12,
     /// The deadline is in the past.
     InvalidDeadline = 13,
+    /// The review period is longer than `MAX_REVIEW_PERIOD`.
+    InvalidReviewPeriod = 14,
 }

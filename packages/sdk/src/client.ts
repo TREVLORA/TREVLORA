@@ -54,6 +54,11 @@ export interface CreateEscrowParams {
   /** Agreement text or a 32-byte hex hash of it. Only the hash goes on-chain. */
   terms: string | Uint8Array;
   milestones: MilestoneParams[];
+  /**
+   * Seconds the client has to review a submission before the freelancer can claim payment.
+   * Omit or pass 0 to disable auto-approval. Maximum 90 days.
+   */
+  reviewPeriod?: number;
 }
 
 export interface MilestoneView {
@@ -63,6 +68,8 @@ export interface MilestoneView {
   deadline: Date | null;
   status: MilestoneStatusName;
   submission: string | null;
+  /** When the current submission was made, or null if nothing was submitted. */
+  submittedAt: Date | null;
   disputedBy: string | null;
 }
 
@@ -73,6 +80,8 @@ export interface EscrowView {
   arbiter: string | null;
   token: string;
   termsHash: string;
+  /** Seconds the client has to review a submission; 0 means no auto-approval. */
+  reviewPeriod: number;
   totalAmount: string;
   fundedAmount: string;
   releasedAmount: string;
@@ -133,6 +142,7 @@ export class Trevlora {
       token: p.token,
       arbiter: p.arbiter,
       terms_hash: await toHash32(p.terms),
+      review_period: BigInt(p.reviewPeriod ?? 0),
       milestones: p.milestones.map((m) => ({
         title: m.title,
         amount: toBaseUnits(m.amount, this.decimals),
@@ -288,6 +298,7 @@ export class Trevlora {
       arbiter: e.arbiter ?? null,
       token: e.token,
       termsHash: hex(e.terms_hash),
+      reviewPeriod: Number(e.review_period),
       totalAmount: fmt(e.total_amount),
       fundedAmount: fmt(e.funded_amount),
       releasedAmount: fmt(e.released_amount),
@@ -302,6 +313,7 @@ export class Trevlora {
         deadline: m.deadline === 0n ? null : new Date(Number(m.deadline) * 1000),
         status: MilestoneStatus[m.status] as MilestoneStatusName,
         submission: m.submission ? hex(m.submission) : null,
+        submittedAt: m.submitted_at === 0n ? null : new Date(Number(m.submitted_at) * 1000),
         disputedBy: m.disputed_by ?? null,
       })),
     };

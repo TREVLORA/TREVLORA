@@ -4,6 +4,9 @@ use soroban_sdk::{contracttype, Address, BytesN, String, Vec};
 /// single storage entry with bounded read/write cost.
 pub const MAX_MILESTONES: u32 = 20;
 
+/// Longest allowed review period: 90 days, in seconds.
+pub const MAX_REVIEW_PERIOD: u64 = 90 * 24 * 60 * 60;
+
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EscrowStatus {
@@ -62,6 +65,8 @@ pub struct Milestone {
     pub status: MilestoneStatus,
     /// Hash of the latest delivery (e.g. sha256 of a file or IPFS CID).
     pub submission: Option<BytesN<32>>,
+    /// Ledger time of the latest submission, `0` until one is made.
+    pub submitted_at: u64,
     /// Who raised the dispute, if any.
     pub disputed_by: Option<Address>,
 }
@@ -79,6 +84,9 @@ pub struct Escrow {
     pub token: Address,
     /// Hash of the off-chain agreement document.
     pub terms_hash: BytesN<32>,
+    /// Seconds the client has to review a submission before the freelancer may
+    /// claim payment. `0` disables auto-approval.
+    pub review_period: u64,
     pub total_amount: i128,
     pub funded_amount: i128,
     pub released_amount: i128,

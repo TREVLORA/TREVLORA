@@ -36,6 +36,7 @@ async function makeEscrow(): Promise<EscrowView> {
     arbiter: arbiter.publicKey(),
     token: "C",
     termsHash: await hex(TERMS),
+    reviewPeriod: 0,
     totalAmount: "300",
     fundedAmount: "300",
     releasedAmount: "0",
@@ -44,8 +45,8 @@ async function makeEscrow(): Promise<EscrowView> {
     status: "Funded",
     createdAt: new Date(),
     milestones: [
-      { index: 0, title: "Design", amount: "100", deadline: null, status: "Submitted", submission: await hex(DELIVERY), disputedBy: null },
-      { index: 1, title: "Build", amount: "200", deadline: null, status: "Pending", submission: null, disputedBy: null },
+      { index: 0, title: "Design", amount: "100", deadline: null, status: "Submitted", submission: await hex(DELIVERY), submittedAt: new Date(), disputedBy: null },
+      { index: 1, title: "Build", amount: "200", deadline: null, status: "Pending", submission: null, submittedAt: null, disputedBy: null },
     ],
   };
 }

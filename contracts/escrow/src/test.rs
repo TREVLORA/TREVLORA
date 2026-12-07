@@ -71,6 +71,7 @@ fn create_500(s: &Setup) -> u64 {
         &s.token.address,
         &Some(s.arbiter.clone()),
         &hash(e, 0),
+        &0u64,
         &vec![
             e,
             ms(e, "Website design", 100, 5_000),
@@ -199,7 +200,7 @@ fn create_validation() {
     // same party
     assert_eq!(
         s.escrow
-            .try_create_escrow(&s.client, &s.client, t, &None, &hash(e, 0), &good),
+            .try_create_escrow(&s.client, &s.client, t, &None, &hash(e, 0), &0u64, &good),
         Err(Ok(Error::InvalidParties))
     );
     // arbiter is a party
@@ -210,6 +211,7 @@ fn create_validation() {
             t,
             &Some(s.client.clone()),
             &hash(e, 0),
+            &0u64,
             &good
         ),
         Err(Ok(Error::InvalidParties))
@@ -219,8 +221,15 @@ fn create_validation() {
         .register_stellar_asset_contract_v2(Address::generate(e))
         .address();
     assert_eq!(
-        s.escrow
-            .try_create_escrow(&s.client, &s.freelancer, &other, &None, &hash(e, 0), &good),
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            &other,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &good
+        ),
         Err(Ok(Error::TokenNotAllowed))
     );
     // zero / negative amounts
@@ -232,6 +241,7 @@ fn create_validation() {
                 t,
                 &None,
                 &hash(e, 0),
+                &0u64,
                 &vec![e, ms(e, "a", bad, 0)]
             ),
             Err(Ok(Error::InvalidAmount))
@@ -245,14 +255,22 @@ fn create_validation() {
             t,
             &None,
             &hash(e, 0),
+            &0u64,
             &vec![e, ms(e, "a", i128::MAX, 0), ms(e, "b", 1, 0)]
         ),
         Err(Ok(Error::InvalidAmount))
     );
     // empty / too many milestones
     assert_eq!(
-        s.escrow
-            .try_create_escrow(&s.client, &s.freelancer, t, &None, &hash(e, 0), &vec![e]),
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &vec![e]
+        ),
         Err(Ok(Error::InvalidMilestoneCount))
     );
     let mut many = vec![e];
@@ -260,9 +278,29 @@ fn create_validation() {
         many.push_back(ms(e, "x", 1, 0));
     }
     assert_eq!(
-        s.escrow
-            .try_create_escrow(&s.client, &s.freelancer, t, &None, &hash(e, 0), &many),
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &many
+        ),
         Err(Ok(Error::InvalidMilestoneCount))
+    );
+    // review period over the 90-day maximum
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &None,
+            &hash(e, 0),
+            &(MAX_REVIEW_PERIOD + 1),
+            &good
+        ),
+        Err(Ok(Error::InvalidReviewPeriod))
     );
     // deadline in the past
     assert_eq!(
@@ -272,6 +310,7 @@ fn create_validation() {
             t,
             &None,
             &hash(e, 0),
+            &0u64,
             &vec![e, ms(e, "a", 1, 500)]
         ),
         Err(Ok(Error::InvalidDeadline))
@@ -288,6 +327,7 @@ fn insufficient_balance_cannot_fund() {
         &s.token.address,
         &None,
         &hash(e, 0),
+        &0u64,
         &vec![e, ms(e, "big", 1_000_000, 0)],
     );
     assert!(s.escrow.try_fund_escrow(&id).is_err());
@@ -559,6 +599,7 @@ fn accounting_invariant_random_sequences() {
                 &s.token.address,
                 &Some(s.arbiter.clone()),
                 &hash(e, 0),
+                &0u64,
                 &list,
             );
             let _ = s.escrow.try_fund_escrow(&id);
@@ -650,6 +691,7 @@ fn completion_event_comes_last() {
         &s.token.address,
         &None,
         &hash(e, 0),
+        &0u64,
         &vec![e, ms(e, "only", 100, 0)],
     );
     s.escrow.fund_escrow(&id);
@@ -674,4 +716,31 @@ fn completion_event_comes_last() {
         events[n - 1],
         EscrowCompleted { escrow_id: id }.to_xdr(e, addr)
     );
+}
+
+#[test]
+fn review_period_is_stored_and_bounded() {
+    let s = setup();
+    let e = &s.env;
+    let list = vec![e, ms(e, "a", 10, 0)];
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &MAX_REVIEW_PERIOD,
+        &list,
+    );
+    assert_eq!(s.escrow.get_escrow(&id).review_period, MAX_REVIEW_PERIOD);
+    let none = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &0,
+        &list,
+    );
+    assert_eq!(s.escrow.get_escrow(&none).review_period, 0);
 }

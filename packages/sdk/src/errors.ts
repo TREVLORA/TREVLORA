@@ -13,6 +13,7 @@ export type TrevloraErrorCode =
   | "DeadlineNotReached"
   | "InvalidResolution"
   | "InvalidDeadline"
+  | "InvalidReviewPeriod"
   | "TransactionFailed";
 
 /** An error returned by the escrow contract, or a failed transaction. */
@@ -42,5 +43,6 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   DeadlineNotReached: "The milestone deadline has not passed yet, or it has no deadline.",
   InvalidResolution: "That dispute resolution is not allowed for your role.",
   InvalidDeadline: "Deadlines must be in the future.",
+  InvalidReviewPeriod: "The review period can be at most 90 days.",
   TransactionFailed: "The transaction failed.",
 };

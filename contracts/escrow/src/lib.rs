@@ -17,6 +17,8 @@
 //!   refunds.
 //! * The contract is not upgradeable.
 #![no_std]
+// Entry points take flat arguments so the generated client and SDK stay simple.
+#![allow(clippy::too_many_arguments)]
 
 mod errors;
 mod events;
@@ -88,6 +90,7 @@ impl TrevloraEscrow {
         token: Address,
         arbiter: Option<Address>,
         terms_hash: BytesN<32>,
+        review_period: u64,
         milestones: Vec<MilestoneInput>,
     ) -> Result<u64, Error> {
         client.require_auth();
@@ -102,6 +105,9 @@ impl TrevloraEscrow {
         }
         if !is_token_allowed(&env, &token) {
             return Err(Error::TokenNotAllowed);
+        }
+        if review_period > MAX_REVIEW_PERIOD {
+            return Err(Error::InvalidReviewPeriod);
         }
         let count = milestones.len();
         if count == 0 || count > MAX_MILESTONES {
@@ -125,6 +131,7 @@ impl TrevloraEscrow {
                 deadline: m.deadline,
                 status: MilestoneStatus::Pending,
                 submission: None,
+                submitted_at: 0,
                 disputed_by: None,
             });
         }
@@ -137,6 +144,7 @@ impl TrevloraEscrow {
             arbiter,
             token: token.clone(),
             terms_hash,
+            review_period,
             total_amount: total,
             funded_amount: 0,
             released_amount: 0,
