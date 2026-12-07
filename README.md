@@ -227,6 +227,7 @@ const { value: escrowId } = await trevlora.createEscrow({
   freelancer: "G…",
   token: usdcContractId(TESTNET),
   terms: "Full agreement text. Only its hash goes on-chain.",
+  reviewPeriod: 14 * 24 * 60 * 60, // optional: if the client goes silent for 14 days, the freelancer can claim
   milestones: [
     { title: "UI Design", amount: "100" },
     { title: "Frontend Development", amount: "250" },
@@ -238,6 +239,8 @@ await trevlora.fundEscrow(escrowId);
 // Freelancer: deliver. Client: approve, which pays the freelancer in the same transaction
 await trevlora.submitMilestone(escrowId, 0, "https://link-to-the-work");
 await trevlora.approveMilestone(escrowId, 0);
+// ...or, if the client never responds within the review period:
+await trevlora.claimAutoApproval(escrowId, 0);
 
 // Anyone: read live state and history
 const escrow = await trevlora.getEscrow(escrowId);
