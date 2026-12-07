@@ -965,3 +965,42 @@ fn final_auto_approval_completes_the_escrow_with_events_in_order() {
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
     assert_eq!(s.token.balance(&s.escrow.address), 0);
 }
+
+#[test]
+fn unknown_escrow_ids_are_rejected_everywhere() {
+    let s = setup();
+    let e = &s.env;
+    assert_eq!(s.escrow.try_get_escrow(&99), Err(Ok(Error::EscrowNotFound)));
+    assert_eq!(
+        s.escrow.try_get_milestone(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_fund_escrow(&99),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_submit_milestone(&99, &0, &hash(e, 1)),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_approve_milestone(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_reject_submission(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_claim_refund(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&99, &s.client),
+        Err(Ok(Error::EscrowNotFound))
+    );
+}
