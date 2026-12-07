@@ -1044,3 +1044,17 @@ fn escrow_cannot_be_funded_twice() {
     assert_eq!(s.token.balance(&s.escrow.address), 500);
     assert_eq!(s.token.balance(&s.client), 9_500);
 }
+
+#[test]
+fn cannot_submit_before_funding() {
+    let s = setup();
+    let id = create_500(&s);
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Pending
+    );
+}
