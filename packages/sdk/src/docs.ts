@@ -1,4 +1,4 @@
-import { Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import { Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
 import type { SignTransaction } from "./client.js";
 
 export interface EscrowDocuments {
@@ -61,14 +61,16 @@ export class TrevloraDocs {
   /** Sign with a wallet function, a `Signer` object (e.g. `basicNodeSigner`) or a `Keypair`. */
   private async sign(xdr: string, networkPassphrase: string): Promise<string> {
     const s = this.opts.signTransaction;
-    if (s instanceof Keypair) {
-      const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
-      tx.sign(s);
-      return tx.toXDR();
+    if (typeof s === "function") {
+      return (await s(xdr, { networkPassphrase, address: this.opts.publicKey })).signedTxXdr;
     }
-    const fn = typeof s === "function" ? s : s.signTransaction.bind(s);
-    const { signedTxXdr } = await fn(xdr, { networkPassphrase, address: this.opts.publicKey });
-    return signedTxXdr;
+    // Duck-typed on purpose: `instanceof Keypair` fails when an app bundles two copies of stellar-sdk.
+    if ("signTransaction" in s && typeof s.signTransaction === "function") {
+      return (await s.signTransaction(xdr, { networkPassphrase, address: this.opts.publicKey })).signedTxXdr;
+    }
+    const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
+    tx.sign(s as Parameters<Transaction["sign"]>[0]);
+    return tx.toXDR();
   }
 
   signOut(): void {

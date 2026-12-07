@@ -1,0 +1,98 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Keypair, Networks, TransactionBuilder, WebAuth } from "@stellar/stellar-sdk";
+import { TrevloraApiError, TrevloraDocs } from "./index.js";
+
+const server = Keypair.random();
+const user = Keypair.random();
+
+/** Stubs fetch with a minimal SEP-10 server; records the signed challenge it receives. */
+function stubServer() {
+  const received: { signed?: string } = {};
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+      if (url.includes("/auth/challenge")) {
+        const tx = WebAuth.buildChallengeTx(server, user.publicKey(), "api.test", 300, Networks.TESTNET, "api.test");
+        return json({ transaction: tx, network_passphrase: Networks.TESTNET });
+      }
+      if (url.endsWith("/auth/token")) {
+        received.signed = JSON.parse(init!.body as string).transaction;
+        return json({ token: "tok" });
+      }
+      return json({ error: "Sign in with your wallet first" }, 401);
+    }),
+  );
+  return received;
+}
+
+const signedByUser = (xdr: string) => {
+  const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+  return WebAuth.verifyChallengeTxSigners(xdr, server.publicKey(), Networks.TESTNET, [user.publicKey()], "api.test", "api.test").includes(user.publicKey()) && tx;
+};
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("TrevloraDocs sign-in", () => {
+  const make = (signTransaction: ConstructorParameters<typeof TrevloraDocs>[0]["signTransaction"]) =>
+    new TrevloraDocs({ apiUrl: "https://api.test", publicKey: user.publicKey(), signTransaction });
+
+  it("signs with a wallet function", async () => {
+    const received = stubServer();
+    const docs = make(async (xdr) => {
+      const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+      tx.sign(user);
+      return { signedTxXdr: tx.toXDR() };
+    });
+    await docs.signIn();
+    expect(docs.signedIn).toBe(true);
+    expect(signedByUser(received.signed!)).toBeTruthy();
+  });
+
+  it("signs with a Signer object", async () => {
+    const received = stubServer();
+    const docs = make({
+      address: user.publicKey(),
+      signTransaction: async (xdr: string) => {
+        const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+        tx.sign(user);
+        return { signedTxXdr: tx.toXDR() };
+      },
+      signAuthEntry: async () => ({ signedAuthEntry: "" }),
+    });
+    await docs.signIn();
+    expect(signedByUser(received.signed!)).toBeTruthy();
+  });
+
+  it("signs with a Keypair", async () => {
+    const received = stubServer();
+    await make(user).signIn();
+    expect(signedByUser(received.signed!)).toBeTruthy();
+  });
+
+  it("refuses to sign a transaction that isn't a sign-in challenge", async () => {
+    const wallet = vi.fn();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        // A normal transaction with a real sequence number, i.e. one that could move funds.
+        const { Account, Operation, Asset } = await import("@stellar/stellar-sdk");
+        const tx = new TransactionBuilder(new Account(user.publicKey(), "100"), { fee: "100", networkPassphrase: Networks.TESTNET })
+          .addOperation(Operation.payment({ destination: server.publicKey(), asset: Asset.native(), amount: "1" }))
+          .setTimeout(60)
+          .build();
+        return new Response(JSON.stringify({ transaction: tx.toXDR(), network_passphrase: Networks.TESTNET }));
+      }),
+    );
+    await expect(make(wallet).signIn()).rejects.toThrow(/unexpected transaction/);
+    expect(wallet).not.toHaveBeenCalled();
+  });
+
+  it("read-only mode never opens the wallet", async () => {
+    stubServer();
+    const wallet = vi.fn();
+    await expect(make(wallet).getDocuments(1, { interactive: false })).rejects.toMatchObject({ status: 401 });
+    expect(wallet).not.toHaveBeenCalled();
+    expect(TrevloraApiError).toBeDefined();
+  });
+});

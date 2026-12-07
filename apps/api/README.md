@@ -40,21 +40,19 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | Variable | Default | Notes |
 |---|---|---|
 | `DATABASE_URL` | none (in-memory PGlite) | PostgreSQL connection string. Required in production |
-| `SERVER_SECRET` | random per start | Stellar secret key (`S...`) that signs sign-in challenges. Required in production. Needs no funds |
-| `TOKEN_SECRET` | random per start | Random string for session tokens. Required in production |
-| `HOME_DOMAIN` | `localhost` | The API's host name, bound into sign-in challenges |
+| `TOKEN_SECRET` | random per start | Long random string. Signs session tokens, and the sign-in key is derived from it. Required in production |
+| `SERVER_SECRET` | derived from `TOKEN_SECRET` | Optional Stellar secret key (`S...`) to use as the sign-in key instead. Needs no funds |
+| `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost` | The API's host name, bound into sign-in challenges |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS origins |
 | `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract |
 | `TOKEN_TTL` | `3600` | Session length in seconds |
 | `PORT` | `8787` | |
 
-Production start:
+Production start (see also [docs/deployment.md](../../docs/deployment.md), including a one-click Render blueprint):
 
 ```bash
 docker compose up -d db          # PostgreSQL, see ../../docker-compose.yml
 export DATABASE_URL=postgres://trevlora:trevlora@localhost:5432/trevlora
-stellar keys generate trevlora-api-signer          # unfunded key, only signs sign-in challenges
-export SERVER_SECRET=$(stellar keys secret trevlora-api-signer)
 export TOKEN_SECRET=$(openssl rand -hex 32)
 NODE_ENV=production pnpm --filter @trevlora/api build && pnpm --filter @trevlora/api start
 ```

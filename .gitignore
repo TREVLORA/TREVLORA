@@ -4,6 +4,7 @@ dist/
 .next/
 .env
 .env.local
+!.env.example
 *.log
 .stellar/
 test_snapshots/

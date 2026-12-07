@@ -17,7 +17,7 @@ const app = createApp({
 serve({ fetch: app.fetch, port: cfg.port }, (info) => {
   console.log(`Trevlora API on http://localhost:${info.port} (contract ${cfg.contractId})`);
   if (!cfg.databaseUrl) console.log("No DATABASE_URL: using in-memory PGlite. Data is lost on restart.");
-  if (cfg.ephemeralSecrets) console.log("No SERVER_SECRET/TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
+  if (cfg.ephemeralSecrets) console.log("No TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
 });
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
