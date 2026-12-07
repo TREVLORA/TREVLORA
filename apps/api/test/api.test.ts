@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import { sha256, type EscrowView } from "@trevlora/sdk";
-import { createApp, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES } from "../src/app.js";
+import { createApp, MAX_BODY_BYTES, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES } from "../src/app.js";
 import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
 import { openDb, type Db } from "../src/db.js";
 import type { ChainReader } from "../src/chain.js";
@@ -302,6 +302,18 @@ describe("upload limits", () => {
   it("rejects terms over the size limit", async () => {
     const c = await login(client);
     expect((await call("/escrows/1/terms", c, "PUT", { content: "x".repeat(MAX_TERMS_BYTES + 1) })).status).toBe(413);
+  });
+
+  it("refuses a huge body before reading it", async () => {
+    const c = await login(client);
+    const body = JSON.stringify({ content: "x".repeat(MAX_BODY_BYTES) });
+    const res = await app.request("/escrows/1/terms", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${c}`, "Content-Type": "application/json", "Content-Length": String(body.length) },
+      body,
+    });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: "Request body is too large" });
   });
 
   it("measures size in bytes, not characters", async () => {

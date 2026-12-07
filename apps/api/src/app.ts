@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
@@ -10,6 +11,12 @@ import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.
 
 export const MAX_TERMS_BYTES = 50_000;
 export const MAX_DELIVERY_BYTES = 10_000;
+/**
+ * Hard cap on any request body, checked before it is read into memory. Text can grow
+ * up to six times when JSON-escaped, so this sits well above the content limits and
+ * only exists to stop oversized bodies from using up memory.
+ */
+export const MAX_BODY_BYTES = 512 * 1024;
 
 export interface AppDeps {
   db: Db;
@@ -32,6 +39,10 @@ export function createApp(deps: AppDeps) {
   const app = new Hono<Env>();
 
   app.use("*", secureHeaders());
+  app.use(
+    "*",
+    bodyLimit({ maxSize: MAX_BODY_BYTES, onError: (c) => c.json({ error: "Request body is too large" }, 413) }),
+  );
   app.use(
     "*",
     cors({
