@@ -1091,3 +1091,24 @@ fn deadline_must_be_strictly_in_the_future() {
     assert!(try_with(1_001).is_ok());
     assert!(try_with(0).is_ok()); // 0 means no deadline
 }
+
+#[test]
+fn refund_boundary_is_strictly_after_the_deadline() {
+    let s = setup();
+    let id = create_500(&s); // first milestone: deadline 5_000
+    s.escrow.fund_escrow(&id);
+    at(&s, 5_000);
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &0),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+    at(&s, 5_001);
+    s.escrow.claim_refund(&id, &0);
+    assert_eq!(s.token.balance(&s.client), 9_600);
+    assert_assert_invariant_after_refund(&s, id);
+}
+
+fn assert_assert_invariant_after_refund(s: &Setup, id: u64) {
+    assert_invariant(s, id);
+    assert_eq!(s.escrow.get_escrow(&id).refunded_amount, 100);
+}
