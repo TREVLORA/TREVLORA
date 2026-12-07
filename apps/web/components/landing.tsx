@@ -159,3 +159,44 @@ export function SilentClientSection() {
     </section>
   );
 }
+
+const faqs: [string, string][] = [
+  ["Who holds the money?", "The escrow smart contract on Stellar. Neither Trevlora nor any server can move it, and funds can only ever go to the client or the freelancer."],
+  ["Can the admin take funds?", "No. The admin can only add or remove tokens from the allowlist for new escrows. There is no upgrade path and no function that sends funds anywhere else."],
+  ["What if the freelancer never delivers?", "Once a milestone's deadline passes with nothing submitted, the client can reclaim that milestone. Deadlines never move money by themselves."],
+  ["Who can cancel?", "Before funding, either party. After funding, only the freelancer, which refunds every unpaid milestone to the client."],
+  ["Are my documents private?", "Terms and delivery text are readable only by the parties, but they are not end-to-end encrypted, and the contract stores only SHA-256 fingerprints. Don't put secrets in them."],
+  ["Is it audited?", "No. Trevlora runs on Testnet only. Read the security model before ever using real value."],
+];
+
+export function FaqSection() {
+  return (
+    <section aria-labelledby="faq-heading">
+      <h2 id="faq-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        Questions
+      </h2>
+      <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+        {faqs.map(([q, a]) => (
+          <details key={q} className="group px-4 py-3">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
+              {q}
+              <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-45">+</span>
+            </summary>
+            <p className="mt-2 text-sm text-slate-600">{a}</p>
+          </details>
+        ))}
+      </div>
+      <p className="mt-3 text-xs text-slate-500">
+        More in the{" "}
+        <a className="underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/faq.md">
+          full FAQ
+        </a>{" "}
+        and the{" "}
+        <a className="underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/security.md">
+          security model
+        </a>
+        .
+      </p>
+    </section>
+  );
+}
