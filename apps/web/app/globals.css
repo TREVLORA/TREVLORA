@@ -97,3 +97,18 @@ html[data-theme="dark"] {
   --tv-border: #334155;
   --tv-muted: #94a3b8;
 }
+
+/* Scroll-reveal (components/reveal.tsx). Hidden only for visitors who haven't asked for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .reveal {
+    opacity: 0;
+    transform: translateY(28px);
+    transition:
+      opacity 600ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .reveal[data-in] {
+    opacity: 1;
+    transform: none;
+  }
+}
