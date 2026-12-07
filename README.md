@@ -59,6 +59,7 @@ It is built as reusable infrastructure rather than another marketplace: the cont
 | 🕐 **Protection from silent clients** | A client can set a review period. If they neither respond nor dispute within it, the freelancer can claim payment. |
 | 🔍 **Verifiable on-chain** | Every step is a public Stellar transaction. Anyone can look up an escrow with no wallet. |
 | 📄 **Private terms and deliveries** | The agreement text and delivery links are stored off-chain, readable only by the parties, and checked against on-chain hashes so they can't be quietly altered. |
+| 🌗 **Light and dark mode** | A header switch, defaulting to your system setting and remembered between visits. No flash of the wrong theme on load. |
 | 🧰 **Developer SDK** | A typed TypeScript client, generated from the contract so it can't drift. |
 | 👛 **Any Stellar wallet** | Freighter, xBull, Lobstr, Albedo and more via Stellar Wallets Kit. |
 
@@ -145,6 +146,12 @@ The full rules, error codes and trust model live in [docs/smart-contracts.md](do
 <td width="50%" valign="top">
 <img src="docs/assets/landing.png" alt="Landing page">
 <sub><b>Landing.</b> Connect a wallet to start, or verify any escrow publicly with no wallet at all.</sub>
+</td>
+</tr>
+<tr>
+<td colspan="2" valign="top">
+<img src="docs/assets/dark.png" alt="A completed escrow in dark mode">
+<sub><b>Dark mode.</b> A live Testnet escrow in the dark theme. The switch in the header follows your system setting by default.</sub>
 </td>
 </tr>
 </table>
