@@ -132,3 +132,17 @@ describe("pendingActions for third parties and edge states", () => {
     expect(pendingActions(escrow({ status: "Created" }), null)).toEqual([]);
   });
 });
+
+
+describe("reviewPeriodLabel edge cases", () => {
+  it("prefers days only when the value is a whole number of days", () => {
+    expect(reviewPeriodLabel(DAY + 1)).toBe(`${DAY + 1} seconds`);
+    expect(reviewPeriodLabel(90 * DAY)).toBe("90 days");
+    expect(reviewPeriodLabel(3600)).toBe("1 hour");
+    expect(reviewPeriodLabel(60)).toBe("1 minute");
+    expect(reviewPeriodLabel(1)).toBe("1 second");
+  });
+  it("treats negative values as off", () => {
+    expect(reviewPeriodLabel(-5)).toBe("Off");
+  });
+});
