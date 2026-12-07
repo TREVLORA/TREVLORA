@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300" role="img" aria-label="Trevlora: milestone escrow on Stellar">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0b1220"/>
+      <stop offset="1" stop-color="#0f2a24"/>
+    </linearGradient>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10b981"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.85" cy="0.1" r="0.7">
+      <stop offset="0" stop-color="#10b981" stop-opacity="0.28"/>
+      <stop offset="1" stop-color="#10b981" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="300" rx="20" fill="url(#bg)"/>
+  <rect width="1200" height="300" rx="20" fill="url(#glow)"/>
+
+  <g transform="translate(72 82)">
+    <rect width="136" height="136" rx="34" fill="url(#mark)"/>
+    <path d="M36 40h64v17H76v43H59V57H36z" fill="#fff"/>
+    <circle cx="100" cy="100" r="8.5" fill="#a7f3d0"/>
+  </g>
+
+  <g font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+    <text x="244" y="148" font-size="76" font-weight="700" fill="#ffffff" letter-spacing="-1.5">Trevlora</text>
+    <text x="246" y="190" font-size="26" fill="#a7f3d0">Milestone escrow on Stellar.</text>
+    <text x="246" y="224" font-size="19" fill="#94a3b8">Funds locked in a smart contract. Released as work is approved.</text>
+
+    <g transform="translate(858 96)">
+      <g>
+        <rect width="270" height="40" rx="20" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.12"/>
+        <circle cx="22" cy="20" r="6" fill="#34d399"/>
+        <text x="40" y="26" font-size="17" fill="#e2e8f0">Open source · Apache-2.0</text>
+      </g>
+      <g transform="translate(0 52)">
+        <rect width="270" height="40" rx="20" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.12"/>
+        <circle cx="22" cy="20" r="6" fill="#34d399"/>
+        <text x="40" y="26" font-size="17" fill="#e2e8f0">Non-custodial · Soroban</text>
+      </g>
+      <g transform="translate(0 104)">
+        <rect width="270" height="40" rx="20" fill="#ffffff" fill-opacity="0.07" stroke="#ffffff" stroke-opacity="0.12"/>
+        <circle cx="22" cy="20" r="6" fill="#fbbf24"/>
+        <text x="40" y="26" font-size="17" fill="#e2e8f0">Testnet · not yet audited</text>
+      </g>
+    </g>
+  </g>
+</svg>
