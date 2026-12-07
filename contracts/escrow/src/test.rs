@@ -1124,3 +1124,15 @@ fn milestone_without_deadline_cannot_be_reclaimed() {
         Err(Ok(Error::DeadlineNotReached))
     );
 }
+
+#[test]
+fn disputed_milestone_cannot_be_refunded() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &0, &s.client);
+    at(&s, 10_000);
+    assert!(s.escrow.try_claim_refund(&id, &0).is_err());
+    assert_eq!(s.token.balance(&s.client), 9_500);
+}
