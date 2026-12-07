@@ -1,0 +1,31 @@
+# FAQ
+
+## Who holds the money?
+The escrow contract. Neither Trevlora nor any server can move it. Funds go only to the client or the freelancer, through the rules in the [contract reference](smart-contracts.md).
+
+## What happens if my client disappears?
+If the client set a **review period** when creating the escrow, you can claim payment for a submitted milestone once that period has passed without a response. If they set none, funds stay locked until a dispute is settled, so agree on a review period before work starts.
+
+## What if the freelancer never delivers?
+Once a milestone's deadline passes with nothing ever submitted, the client can reclaim that milestone. Deadlines never move money by themselves, and a milestone with any submission can't be reclaimed this way.
+
+## Can I change an escrow after it is created?
+No. Amounts, parties, deadlines and the review period are fixed at creation. To change the deal, cancel (before funding, either party; after funding, the freelancer) and create a new escrow.
+
+## Who can cancel?
+Before funding, the client or the freelancer. After funding, only the freelancer, which refunds every unpaid milestone to the client. A client cannot pull funds back after the freelancer started working.
+
+## What is the arbiter for?
+An optional neutral third party who can split a disputed milestone. Without one, a dispute ends only when one side concedes: the client pays in full, or the freelancer refunds in full.
+
+## Are my documents private?
+They are stored by the document service and are readable only by the client, freelancer and arbiter, but they are **not end-to-end encrypted**. The contract holds only SHA-256 hashes. Don't put secrets in terms or delivery notes.
+
+## Which tokens work?
+Tokens on the admin's allowlist. On Testnet that includes native XLM and test USDC. Tokens that take a fee on transfer are rejected, because the escrow could not guarantee the amounts.
+
+## Is it audited?
+No. It runs on Testnet only. Read the [security model](security.md) before using real value.
+
+## Can the admin steal funds?
+No. The admin can only add or remove tokens from the allowlist (and hand over the role). There is no upgrade path and no function that sends funds anywhere but to the client or the freelancer.
