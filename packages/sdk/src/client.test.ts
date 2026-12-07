@@ -177,3 +177,27 @@ describe("sending transactions", () => {
     await expect(t.fundEscrow(1)).rejects.toMatchObject({ code: "TransferMismatch" });
   });
 });
+
+describe("write methods pass ids and indexes through", () => {
+  it.each([
+    ["fundEscrow", (t: Trevlora) => t.fundEscrow(7), "fund_escrow", { escrow_id: 7n }],
+    ["approveMilestone", (t: Trevlora) => t.approveMilestone(7n, 2), "approve_milestone", { escrow_id: 7n, milestone: 2 }],
+    ["rejectSubmission", (t: Trevlora) => t.rejectSubmission(7, 1), "reject_submission", { escrow_id: 7n, milestone: 1 }],
+    ["claimAutoApproval", (t: Trevlora) => t.claimAutoApproval(7, 0), "claim_auto_approval", { escrow_id: 7n, milestone: 0 }],
+    ["claimRefund", (t: Trevlora) => t.claimRefund(7, 3), "claim_refund", { escrow_id: 7n, milestone: 3 }],
+  ])("%s", async (_name, call, method, expected) => {
+    const spy = vi.fn(async (_args: any) => sentTx(null));
+    await call(client({ [method]: spy }));
+    expect(spy.mock.calls[0][0]).toEqual(expected);
+  });
+
+  it("cancelEscrow and raiseDispute use the connected account", async () => {
+    const cancel = vi.fn(async (_args: any) => sentTx(null));
+    const dispute = vi.fn(async (_args: any) => sentTx(null));
+    const t = client({ cancel_escrow: cancel, raise_dispute: dispute });
+    await t.cancelEscrow(3);
+    await t.raiseDispute(3, 1);
+    expect(cancel.mock.calls[0][0]).toEqual({ escrow_id: 3n, caller: CLIENT });
+    expect(dispute.mock.calls[0][0]).toEqual({ escrow_id: 3n, milestone: 1, caller: CLIENT });
+  });
+});
