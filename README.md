@@ -164,18 +164,18 @@ The full rules, error codes and trust model live in [docs/smart-contracts.md](do
 
 The escrow contract is deployed on Stellar Testnet:
 
-[`CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN`](https://stellar.expert/explorer/testnet/contract/CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN)
+[`CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX`](https://stellar.expert/explorer/testnet/contract/CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX)
 
 A complete $500 escrow (three milestones) run on it, every step verifiable:
 
 | Step | Transaction |
 |---|---|
-| Create escrow | [`81ee9629…`](https://stellar.expert/explorer/testnet/tx/81ee96290e038be4f15c89a0b658bf1d6c615261ac01cdf101f147539f62a215) |
-| Fund 500 | [`df99ebb0…`](https://stellar.expert/explorer/testnet/tx/df99ebb0fb73dfde6e5016c45727d0c0e7770191c7ac7d3b89acc97508ef910f) |
-| Submit design | [`9b9c307e…`](https://stellar.expert/explorer/testnet/tx/9b9c307e06c7fb5463016718dc30014501bca0865fa30ad1785de8aaa3b9165a) |
-| Release 100 | [`0e8f8609…`](https://stellar.expert/explorer/testnet/tx/0e8f86097b518bd946bb41bbcd3148edaacd68a4138b470324e48f383dfd8f2b) |
-| Release 200 | [`b6090e72…`](https://stellar.expert/explorer/testnet/tx/b6090e72f8d2e5beb53c9ed4ee73f493fc81ed9524f592a8f3ac18d706e70759) |
-| Release 200 (final) | [`4faffc3e…`](https://stellar.expert/explorer/testnet/tx/4faffc3eff157139a6fa894ca555e9ced02e4bf8ab765068fa433189aba5ec94) |
+| Create escrow | [`6dd4186d…`](https://stellar.expert/explorer/testnet/tx/6dd4186db9175c718be42394bd3746823a489f6c11d94c702cd31a98082379bd) |
+| Fund 500 | [`4df836c1…`](https://stellar.expert/explorer/testnet/tx/4df836c10be5b3470b75242de75befefb583a0c33fce2649e15e2541e7ae96e6) |
+| Submit design | [`c0199f5d…`](https://stellar.expert/explorer/testnet/tx/c0199f5d452faa00ed0cd76a564c2982f55a9ec79c41e42cbdd47cdcb1da468b) |
+| Release 100 | [`c12802ba…`](https://stellar.expert/explorer/testnet/tx/c12802ba433071cd9f754b4a91bd2429382ac5f28dc64a53a73acc2366e31830) |
+| Release 200 | [`db3dbaf3…`](https://stellar.expert/explorer/testnet/tx/db3dbaf3257f6536be1093c0a85da2669f0686335151a13ba87aee6955e5b875) |
+| Release 200 (final) | [`0a6b391d…`](https://stellar.expert/explorer/testnet/tx/0a6b391d91140cc1f3cc1b245717cb6530f65b07c5356d4ff0bc7571675a7c14) |
 
 ## 🚀 Quick start
 
@@ -203,7 +203,7 @@ This creates two throwaway accounts, then runs create → fund → submit → ap
 
 ```bash
 TREVLORA_API_URL=http://localhost:8787 \
-TREVLORA_CONTRACT_ID=CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN \
+TREVLORA_CONTRACT_ID=CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX \
 pnpm --filter @trevlora/example-basic-escrow start
 ```
 

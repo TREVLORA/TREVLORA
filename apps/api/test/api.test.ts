@@ -6,7 +6,7 @@ import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
 import { openDb, type Db } from "../src/db.js";
 import type { ChainReader } from "../src/chain.js";
 
-const CONTRACT = "CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN";
+const CONTRACT = "CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX";
 const hex = async (s: string) => (await sha256(s)).toString("hex");
 
 const client = Keypair.random();

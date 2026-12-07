@@ -3,7 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { TESTNET } from "@trevlora/sdk";
 import type { AuthConfig } from "./auth.js";
 
-const DEFAULT_CONTRACT = "CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN";
+const DEFAULT_CONTRACT = "CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX";
 
 /** Read a non-negative whole number from the environment. A typo must stop startup, not quietly switch a safeguard off. */
 function whole(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
