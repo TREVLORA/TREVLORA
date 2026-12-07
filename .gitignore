@@ -9,3 +9,5 @@ dist/
 .stellar/
 test_snapshots/
 .env.testnet
+playwright-report/
+test-results/
