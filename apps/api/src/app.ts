@@ -1,0 +1,164 @@
+import { Hono, type Context } from "hono";
+import { cors } from "hono/cors";
+import { sha256, type EscrowView } from "@trevlora/sdk";
+import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
+import type { ChainReader } from "./chain.js";
+import type { Db } from "./db.js";
+import { StrKey } from "@stellar/stellar-sdk";
+
+export const MAX_TERMS_BYTES = 50_000;
+export const MAX_DELIVERY_BYTES = 10_000;
+
+export interface AppDeps {
+  db: Db;
+  chain: ChainReader;
+  auth: AuthConfig;
+  contractId: string;
+  allowedOrigins: string[];
+}
+
+type Env = { Variables: { account: string } };
+
+export function createApp(deps: AppDeps) {
+  const { db, chain, auth, contractId } = deps;
+  const app = new Hono<Env>();
+
+  app.use(
+    "*",
+    cors({
+      origin: (origin) => (deps.allowedOrigins.includes("*") || deps.allowedOrigins.includes(origin) ? origin : null),
+      allowHeaders: ["Authorization", "Content-Type"],
+      allowMethods: ["GET", "PUT", "POST", "OPTIONS"],
+    }),
+  );
+
+  app.get("/health", (c) => c.json({ ok: true, contractId }));
+
+  // ---- SEP-10 wallet sign-in ------------------------------------------------
+
+  app.get("/auth/challenge", (c) => {
+    const account = c.req.query("account") ?? "";
+    if (!StrKey.isValidEd25519PublicKey(account)) return c.json({ error: "Invalid Stellar account" }, 400);
+    return c.json({ transaction: createChallenge(auth, account), network_passphrase: auth.networkPassphrase });
+  });
+
+  app.post("/auth/token", async (c) => {
+    const body = await c.req.json<{ transaction?: string }>().catch(() => ({}) as { transaction?: string });
+    if (!body.transaction) return c.json({ error: "Missing transaction" }, 400);
+    try {
+      const account = verifyChallenge(auth, body.transaction);
+      return c.json({ token: issueToken(auth, account), account, expiresIn: auth.tokenTtl });
+    } catch {
+      return c.json({ error: "Invalid or unsigned challenge" }, 401);
+    }
+  });
+
+  // ---- documents ------------------------------------------------------------
+
+  const guard = async (c: Context<Env>, next: () => Promise<void>) => {
+    const header = c.req.header("Authorization") ?? "";
+    const account = header.startsWith("Bearer ") ? readToken(auth, header.slice(7)) : null;
+    if (!account) return c.json({ error: "Sign in with your wallet first" }, 401);
+    c.set("account", account);
+    await next();
+  };
+
+  /** Load the escrow named in the URL and the caller's role in it. */
+  async function load(c: Context<Env>): Promise<{ id: bigint; escrow: EscrowView; role: Role } | Response> {
+    const raw = c.req.param("id") ?? "";
+    if (!/^[1-9]\d{0,18}$/.test(raw)) return c.json({ error: "Invalid escrow id" }, 400);
+    const id = BigInt(raw);
+    const escrow = await chain.getEscrow(id);
+    if (!escrow) return c.json({ error: "Escrow not found" }, 404);
+    const account = c.get("account");
+    const role: Role | null =
+      account === escrow.client ? "client" : account === escrow.freelancer ? "freelancer" : account === escrow.arbiter ? "arbiter" : null;
+    if (!role) return c.json({ error: "Only the parties of this escrow can access its documents" }, 403);
+    return { id, escrow, role };
+  }
+
+  async function readContent(c: Context<Env>, maxBytes: number): Promise<string | Response> {
+    const body = await c.req.json<{ content?: unknown }>().catch(() => ({}) as { content?: unknown });
+    if (typeof body.content !== "string" || body.content.length === 0) return c.json({ error: "Missing content" }, 400);
+    if (Buffer.byteLength(body.content) > maxBytes) return c.json({ error: `Content is over ${maxBytes} bytes` }, 413);
+    return body.content;
+  }
+
+  const hex = async (content: string) => (await sha256(content)).toString("hex");
+
+  // Store the agreement text. Only the client, and only if it matches the on-chain hash.
+  app.put("/escrows/:id/terms", guard, async (c) => {
+    const ctx = await load(c);
+    if (ctx instanceof Response) return ctx;
+    if (ctx.role !== "client") return c.json({ error: "Only the client can upload the terms" }, 403);
+    const content = await readContent(c, MAX_TERMS_BYTES);
+    if (content instanceof Response) return content;
+    const hash = await hex(content);
+    if (hash !== ctx.escrow.termsHash) {
+      return c.json({ error: "These terms don't match the fingerprint recorded on-chain for this escrow" }, 422);
+    }
+    await db.query(
+      `INSERT INTO documents (contract_id, escrow_id, kind, milestone, hash, content, author)
+       VALUES ($1, $2, 'terms', -1, $3, $4, $5) ON CONFLICT DO NOTHING`,
+      [contractId, ctx.id.toString(), hash, content, c.get("account")],
+    );
+    return c.json({ ok: true, hash });
+  });
+
+  // Store a delivery. Only the freelancer, and only if it matches the milestone's on-chain submission.
+  app.put("/escrows/:id/milestones/:milestone/delivery", guard, async (c) => {
+    const ctx = await load(c);
+    if (ctx instanceof Response) return ctx;
+    if (ctx.role !== "freelancer") return c.json({ error: "Only the freelancer can upload deliveries" }, 403);
+    const raw = c.req.param("milestone") ?? "";
+    const index = /^\d{1,3}$/.test(raw) ? Number(raw) : -1;
+    const milestone = ctx.escrow.milestones[index];
+    if (!milestone) return c.json({ error: "Milestone not found" }, 404);
+    const content = await readContent(c, MAX_DELIVERY_BYTES);
+    if (content instanceof Response) return content;
+    const hash = await hex(content);
+    if (hash !== milestone.submission) {
+      return c.json({ error: "Submit this delivery on-chain first. Its fingerprint doesn't match the milestone's current submission" }, 422);
+    }
+    await db.query(
+      `INSERT INTO documents (contract_id, escrow_id, kind, milestone, hash, content, author)
+       VALUES ($1, $2, 'delivery', $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
+      [contractId, ctx.id.toString(), index, hash, content, c.get("account")],
+    );
+    return c.json({ ok: true, hash });
+  });
+
+  // Everything stored for an escrow. Parties only.
+  app.get("/escrows/:id/documents", guard, async (c) => {
+    const ctx = await load(c);
+    if (ctx instanceof Response) return ctx;
+    const rows = await db.query<{ kind: string; milestone: number; hash: string; content: string; author: string; created_at: string }>(
+      `SELECT kind, milestone, hash, content, author, created_at FROM documents
+       WHERE contract_id = $1 AND escrow_id = $2 ORDER BY created_at, id`,
+      [contractId, ctx.id.toString()],
+    );
+    const terms = rows.find((r) => r.kind === "terms" && r.hash === ctx.escrow.termsHash);
+    return c.json({
+      terms: terms ? { hash: terms.hash, content: terms.content, createdAt: terms.created_at } : null,
+      deliveries: rows
+        .filter((r) => r.kind === "delivery")
+        .map((r) => ({
+          milestone: r.milestone,
+          hash: r.hash,
+          content: r.content,
+          createdAt: r.created_at,
+          // The delivery the client is currently asked to review.
+          current: ctx.escrow.milestones[r.milestone]?.submission === r.hash,
+        })),
+    });
+  });
+
+  app.onError((e, c) => {
+    console.error(e);
+    return c.json({ error: "Internal error" }, 500);
+  });
+
+  return app;
+}
+
+type Role = "client" | "freelancer" | "arbiter";

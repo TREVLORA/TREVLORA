@@ -1,0 +1,30 @@
+{
+  "name": "@trevlora/api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trevlora document service: stores agreement terms and delivery links, verified against on-chain hashes",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/main.ts",
+    "start": "node dist/main.js",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.2",
+    "@hono/node-server": "^2.1.11",
+    "@stellar/stellar-sdk": "^16",
+    "@trevlora/sdk": "workspace:^",
+    "hono": "^4.13.23",
+    "pg": "^8.23.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/pg": "^8.23.1",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9",
+    "vitest": "^3.2"
+  }
+}

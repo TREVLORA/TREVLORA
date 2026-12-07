@@ -13,6 +13,7 @@ export type {
 export { TrevloraError, ERROR_MESSAGES, type TrevloraErrorCode } from "./errors.js";
 export { toBaseUnits, fromBaseUnits, STELLAR_DECIMALS } from "./amounts.js";
 export { fetchEscrowEvents, type EscrowEvent, type EscrowEventType } from "./events.js";
+export { TrevloraDocs, TrevloraApiError, type EscrowDocuments, type TrevloraDocsOptions } from "./docs.js";
 export { sha256, toHash32 } from "./hash.js";
 export {
   TESTNET,

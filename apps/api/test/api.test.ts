@@ -1,0 +1,237 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
+import { sha256, type EscrowView } from "@trevlora/sdk";
+import { createApp, MAX_DELIVERY_BYTES } from "../src/app.js";
+import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
+import { openDb, type Db } from "../src/db.js";
+import type { ChainReader } from "../src/chain.js";
+
+const CONTRACT = "CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO";
+const hex = async (s: string) => (await sha256(s)).toString("hex");
+
+const client = Keypair.random();
+const freelancer = Keypair.random();
+const arbiter = Keypair.random();
+const stranger = Keypair.random();
+
+const TERMS = "Build a website. Three milestones.";
+const DELIVERY = "https://example.com/design-v1";
+
+let escrow: EscrowView;
+const chain: ChainReader = { getEscrow: async (id) => (id === 1n ? escrow : null) };
+
+const auth: AuthConfig = {
+  serverKeypair: Keypair.random(),
+  networkPassphrase: Networks.TESTNET,
+  homeDomain: "api.test",
+  tokenSecret: "test-secret",
+  tokenTtl: 3600,
+};
+
+async function makeEscrow(): Promise<EscrowView> {
+  return {
+    id: 1n,
+    client: client.publicKey(),
+    freelancer: freelancer.publicKey(),
+    arbiter: arbiter.publicKey(),
+    token: "C",
+    termsHash: await hex(TERMS),
+    totalAmount: "300",
+    fundedAmount: "300",
+    releasedAmount: "0",
+    refundedAmount: "0",
+    remainingAmount: "300",
+    status: "Funded",
+    createdAt: new Date(),
+    milestones: [
+      { index: 0, title: "Design", amount: "100", deadline: null, status: "Submitted", submission: await hex(DELIVERY), disputedBy: null },
+      { index: 1, title: "Build", amount: "200", deadline: null, status: "Pending", submission: null, disputedBy: null },
+    ],
+  };
+}
+
+let app: ReturnType<typeof createApp>;
+let db: Db;
+beforeAll(async () => {
+  db = await openDb(); // one in-process Postgres for the whole file
+});
+afterAll(() => db.close());
+beforeEach(async () => {
+  escrow = await makeEscrow();
+  await db.query("TRUNCATE documents");
+  app = createApp({ db, chain, auth, contractId: CONTRACT, allowedOrigins: ["http://localhost:3000"] });
+});
+
+/** Full SEP-10 flow: challenge, wallet signs, exchange for a token. */
+async function login(kp: Keypair): Promise<string> {
+  const ch = await app.request(`/auth/challenge?account=${kp.publicKey()}`);
+  expect(ch.status).toBe(200);
+  const { transaction } = (await ch.json()) as { transaction: string };
+  const tx = TransactionBuilder.fromXDR(transaction, Networks.TESTNET);
+  tx.sign(kp);
+  const res = await app.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction: tx.toXDR() }), headers: { "Content-Type": "application/json" } });
+  expect(res.status).toBe(200);
+  return ((await res.json()) as { token: string }).token;
+}
+
+const call = (path: string, token: string | null, method = "GET", body?: unknown) =>
+  app.request(path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+
+describe("sign-in (SEP-10)", () => {
+  it("issues a token to an account that signs its challenge", async () => {
+    expect(await login(client)).toMatch(/\./);
+  });
+
+  it("rejects a challenge that was not signed by the account", async () => {
+    const ch = await app.request(`/auth/challenge?account=${client.publicKey()}`);
+    const { transaction } = (await ch.json()) as { transaction: string };
+    const tx = TransactionBuilder.fromXDR(transaction, Networks.TESTNET);
+    tx.sign(stranger); // wrong key
+    const res = await app.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction: tx.toXDR() }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects the unsigned server challenge", async () => {
+    const ch = await app.request(`/auth/challenge?account=${client.publicKey()}`);
+    const { transaction } = (await ch.json()) as { transaction: string };
+    const res = await app.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction }) });
+    expect(res.status).toBe(401);
+  });
+
+  it("rejects bad accounts and missing bodies", async () => {
+    expect((await app.request("/auth/challenge?account=nope")).status).toBe(400);
+    expect((await app.request("/auth/token", { method: "POST", body: "{}" })).status).toBe(400);
+  });
+
+  it("tokens expire and can't be forged", () => {
+    const t = issueToken(auth, client.publicKey(), 0);
+    expect(readToken(auth, t, 1000)).toBe(client.publicKey());
+    expect(readToken(auth, t, 3_601_000)).toBeNull();
+    expect(readToken(auth, t.slice(0, -2) + "xx", 1000)).toBeNull();
+    expect(readToken({ ...auth, tokenSecret: "other" }, t, 1000)).toBeNull();
+    expect(readToken(auth, "garbage")).toBeNull();
+  });
+});
+
+describe("terms", () => {
+  it("client uploads terms matching the on-chain hash; both parties can read them", async () => {
+    const c = await login(client);
+    const up = await call("/escrows/1/terms", c, "PUT", { content: TERMS });
+    expect(up.status).toBe(200);
+
+    for (const kp of [client, freelancer, arbiter]) {
+      const res = await call("/escrows/1/documents", await login(kp));
+      const body = (await res.json()) as { terms: { content: string } | null };
+      expect(body.terms?.content).toBe(TERMS);
+    }
+  });
+
+  it("rejects terms that don't match the on-chain fingerprint", async () => {
+    const res = await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS + " (edited)" });
+    expect(res.status).toBe(422);
+    const docs = (await (await call("/escrows/1/documents", await login(client))).json()) as { terms: unknown };
+    expect(docs.terms).toBeNull();
+  });
+
+  it("only the client may upload terms", async () => {
+    for (const kp of [freelancer, arbiter]) {
+      expect((await call("/escrows/1/terms", await login(kp), "PUT", { content: TERMS })).status).toBe(403);
+    }
+  });
+
+  it("is idempotent", async () => {
+    const c = await login(client);
+    expect((await call("/escrows/1/terms", c, "PUT", { content: TERMS })).status).toBe(200);
+    expect((await call("/escrows/1/terms", c, "PUT", { content: TERMS })).status).toBe(200);
+  });
+});
+
+describe("deliveries", () => {
+  it("freelancer uploads a delivery that matches the on-chain submission", async () => {
+    const f = await login(freelancer);
+    expect((await call("/escrows/1/milestones/0/delivery", f, "PUT", { content: DELIVERY })).status).toBe(200);
+    const docs = (await (await call("/escrows/1/documents", await login(client))).json()) as {
+      deliveries: { milestone: number; content: string; current: boolean }[];
+    };
+    expect(docs.deliveries).toEqual([expect.objectContaining({ milestone: 0, content: DELIVERY, current: true })]);
+  });
+
+  it("rejects a delivery that isn't the on-chain submission", async () => {
+    const f = await login(freelancer);
+    expect((await call("/escrows/1/milestones/0/delivery", f, "PUT", { content: "https://evil.example" })).status).toBe(422);
+    // Milestone 1 has nothing submitted yet.
+    expect((await call("/escrows/1/milestones/1/delivery", f, "PUT", { content: DELIVERY })).status).toBe(422);
+  });
+
+  it("keeps earlier deliveries, flagging only the current one", async () => {
+    const f = await login(freelancer);
+    await call("/escrows/1/milestones/0/delivery", f, "PUT", { content: DELIVERY });
+    // Freelancer resubmits on-chain after a rejection.
+    const v2 = "https://example.com/design-v2";
+    escrow.milestones[0].submission = await hex(v2);
+    await call("/escrows/1/milestones/0/delivery", f, "PUT", { content: v2 });
+    const docs = (await (await call("/escrows/1/documents", f)).json()) as { deliveries: { content: string; current: boolean }[] };
+    expect(docs.deliveries.map((d) => [d.content, d.current])).toEqual([
+      [DELIVERY, false],
+      [v2, true],
+    ]);
+  });
+
+  it("only the freelancer may upload deliveries", async () => {
+    for (const kp of [client, arbiter]) {
+      expect((await call("/escrows/1/milestones/0/delivery", await login(kp), "PUT", { content: DELIVERY })).status).toBe(403);
+    }
+  });
+
+  it("validates the milestone index and content", async () => {
+    const f = await login(freelancer);
+    expect((await call("/escrows/1/milestones/9/delivery", f, "PUT", { content: DELIVERY })).status).toBe(404);
+    expect((await call("/escrows/1/milestones/x/delivery", f, "PUT", { content: DELIVERY })).status).toBe(404);
+    expect((await call("/escrows/1/milestones/0/delivery", f, "PUT", {})).status).toBe(400);
+    expect((await call("/escrows/1/milestones/0/delivery", f, "PUT", { content: "x".repeat(MAX_DELIVERY_BYTES + 1) })).status).toBe(413);
+  });
+});
+
+describe("access control", () => {
+  it("requires sign-in", async () => {
+    expect((await call("/escrows/1/documents", null)).status).toBe(401);
+    expect((await call("/escrows/1/documents", "bad.token")).status).toBe(401);
+    expect((await call("/escrows/1/terms", null, "PUT", { content: TERMS })).status).toBe(401);
+  });
+
+  it("hides documents from non-parties", async () => {
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    expect((await call("/escrows/1/documents", await login(stranger))).status).toBe(403);
+  });
+
+  it("handles unknown and malformed escrow ids", async () => {
+    const c = await login(client);
+    expect((await call("/escrows/2/documents", c)).status).toBe(404);
+    for (const bad of ["0", "abc", "-1", "01", "1e3"]) {
+      expect((await call(`/escrows/${bad}/documents`, c)).status).toBe(400);
+    }
+  });
+
+  it("doesn't leak documents across escrows or contracts", async () => {
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    // Same database, different contract id: nothing visible, even for the same escrow number.
+    const other = createApp({ db, chain, auth, contractId: "COTHER", allowedOrigins: [] });
+    const ch = await other.request(`/auth/challenge?account=${client.publicKey()}`);
+    const tx = TransactionBuilder.fromXDR(((await ch.json()) as { transaction: string }).transaction, Networks.TESTNET);
+    tx.sign(client);
+    const tok = ((await (await other.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction: tx.toXDR() }) })).json()) as { token: string }).token;
+    const docs = (await (await other.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${tok}` } })).json()) as { terms: unknown };
+    expect(docs.terms).toBeNull();
+  });
+
+  it("only allows configured CORS origins", async () => {
+    const ok = await app.request("/health", { headers: { Origin: "http://localhost:3000" } });
+    expect(ok.headers.get("access-control-allow-origin")).toBe("http://localhost:3000");
+    const bad = await app.request("/health", { headers: { Origin: "http://evil.example" } });
+    expect(bad.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});

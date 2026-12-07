@@ -70,6 +70,27 @@ const history = await trevlora.getEvents(id);
 
 `getEvents` reads contract events from Stellar RPC, which keeps about 7 days of history. The final settlement's `escrow_completed` event always comes after that milestone's payout event.
 
+## Storing terms and deliveries
+
+On-chain you only have hashes. To let the parties read the actual text, run the document service ([`apps/api`](../apps/api/README.md)) and use `TrevloraDocs`:
+
+```ts
+import { TrevloraDocs } from "@trevlora/sdk";
+
+const docs = new TrevloraDocs({ apiUrl: "https://api.example.com", publicKey, signTransaction });
+
+// Client, after createEscrow({ terms, ... }): `terms` must be the exact same text
+await docs.uploadTerms(escrowId, terms);
+
+// Freelancer, after submitMilestone(id, i, delivery): same exact text
+await docs.uploadDelivery(escrowId, i, delivery);
+
+// Any party
+const { terms, deliveries } = await docs.getDocuments(escrowId);
+```
+
+The first call opens a wallet prompt to sign a free SEP-10 challenge (no transaction is sent), then the session is reused. Pass `storage: sessionStorage` to keep it across reloads, and `getDocuments(id, { interactive: false })` to read without ever prompting.
+
 ## Handling errors
 
 ```ts

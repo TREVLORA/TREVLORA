@@ -43,6 +43,7 @@ See [docs/smart-contracts.md](docs/smart-contracts.md) for the full state machin
 ```
 contracts/escrow/      Soroban escrow contract (Rust) + tests
 apps/web/              Next.js web app: dashboard, create escrow, workspace, disputes, verification
+apps/api/              Document service: stores terms and delivery links, checked against on-chain hashes
 packages/sdk/          @trevlora/sdk, the TypeScript SDK (typed bindings generated from the contract)
 examples/basic-escrow/ End-to-end Testnet script
 scripts/               Build, binding generation, Testnet deployment
@@ -65,6 +66,7 @@ pnpm --filter @trevlora/sdk test
 
 # Web app (uses the live Testnet contract by default)
 pnpm --filter @trevlora/sdk build
+pnpm --filter @trevlora/api dev        # http://localhost:8787 (terms and delivery storage)
 pnpm --filter @trevlora/web dev        # http://localhost:3000
 
 # Deploy your own contract and run the full escrow lifecycle
@@ -107,8 +109,9 @@ See [docs/integration-guide.md](docs/integration-guide.md).
 - [x] TypeScript SDK with generated bindings
 - [x] Web app: dashboard, create escrow, project workspace, wallet connect (Stellar Wallets Kit), disputes, public verification, on-chain history
 - [x] Live Testnet deployment with an end-to-end example
-- [ ] Off-chain storage for agreement text and delivery links (only hashes are on-chain today)
+- [x] Document service for agreement text and delivery links, with wallet sign-in (SEP-10) and on-chain hash checks
 - [ ] Event indexer and history API (RPC keeps about 7 days of events)
+- [ ] Optional end-to-end encryption for stored documents
 - [ ] Reusable React components
 - [ ] Review-period auto-approval, multi-party approvals
 - [ ] Independent security review before any mainnet deployment

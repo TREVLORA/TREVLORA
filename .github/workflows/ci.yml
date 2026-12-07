@@ -59,3 +59,19 @@ jobs:
       - run: pnpm --filter @trevlora/web lint
       - run: pnpm --filter @trevlora/web typecheck
       - run: pnpm --filter @trevlora/web build
+
+  api:
+    name: Document service
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @trevlora/sdk build
+      - run: pnpm --filter @trevlora/api typecheck
+      - run: pnpm --filter @trevlora/api test
+      - run: pnpm --filter @trevlora/api build

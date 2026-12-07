@@ -26,7 +26,7 @@
 
 - **Client inactivity.** If the client never reviews a submitted milestone, the freelancer can raise a dispute. Without an arbiter, the funds stay locked until one party concedes. A review-period auto-approval is on the roadmap.
 - **Arbiter trust.** An arbiter can split a disputed milestone however it decides. Choose one both sides trust, or leave it out.
-- **Off-chain terms.** The contract stores only hashes of the agreement and deliveries. Keep the original documents.
+- **Off-chain terms.** The contract stores only hashes of the agreement and deliveries. The document service (`apps/api`) stores the text. It only accepts text matching the on-chain hash and shows it only to the escrow's parties, and clients re-check every hash, so it can't alter a document unnoticed. It **can read** them, though: they are not end-to-end encrypted. Keep sensitive material out of terms and deliveries, and keep your own copy of the originals.
 - **Storage TTL.** Escrows untouched for about 120 days need their TTL extended or restored.
 
 ## Reporting

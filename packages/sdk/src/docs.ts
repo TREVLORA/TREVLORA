@@ -1,0 +1,132 @@
+import { Keypair, Transaction, TransactionBuilder } from "@stellar/stellar-sdk";
+import type { SignTransaction } from "./client.js";
+
+export interface EscrowDocuments {
+  /** The agreement text, if the client has uploaded it. */
+  terms: { hash: string; content: string; createdAt: string } | null;
+  /** Every delivery ever stored. `current` marks the one now awaiting review. */
+  deliveries: { milestone: number; hash: string; content: string; createdAt: string; current: boolean }[];
+}
+
+export interface TrevloraDocsOptions {
+  /** Base URL of the Trevlora API, e.g. `http://localhost:8787`. */
+  apiUrl: string;
+  publicKey: string;
+  signTransaction: SignTransaction;
+  /** Reuse a session across page loads, e.g. `sessionStorage`. */
+  storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+}
+
+export class TrevloraApiError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = "TrevloraApiError";
+  }
+}
+
+/**
+ * Client for the Trevlora document service, which stores agreement text and
+ * delivery links that only exist on-chain as hashes. The service accepts a
+ * document only if its SHA-256 matches the on-chain hash, and only shows it to
+ * the escrow's parties. Sign-in uses SEP-10: your wallet signs a challenge.
+ */
+export class TrevloraDocs {
+  private token: string | null;
+  private readonly storageKey: string;
+
+  constructor(private readonly opts: TrevloraDocsOptions) {
+    this.storageKey = `trevlora:session:${opts.apiUrl}:${opts.publicKey}`;
+    this.token = opts.storage?.getItem(this.storageKey) ?? null;
+  }
+
+  get signedIn(): boolean {
+    return this.token !== null;
+  }
+
+  /** Ask the wallet to sign a challenge and start a session. */
+  async signIn(): Promise<void> {
+    const base = this.opts.apiUrl;
+    const ch = await this.fetch(`/auth/challenge?account=${this.opts.publicKey}`, { auth: false });
+    const { transaction, network_passphrase } = (await ch.json()) as { transaction: string; network_passphrase: string };
+    // Never sign anything but a SEP-10 challenge: sequence 0, no funds at risk.
+    const parsed = TransactionBuilder.fromXDR(transaction, network_passphrase) as Transaction;
+    if (parsed.sequence !== "0") throw new Error(`Refusing to sign an unexpected transaction from ${base}`);
+    const signedTxXdr = await this.sign(transaction, network_passphrase);
+    const res = await this.fetch("/auth/token", { method: "POST", body: { transaction: signedTxXdr }, auth: false });
+    const { token } = (await res.json()) as { token: string };
+    this.token = token;
+    this.opts.storage?.setItem(this.storageKey, token);
+  }
+
+  /** Sign with a wallet function, a `Signer` object (e.g. `basicNodeSigner`) or a `Keypair`. */
+  private async sign(xdr: string, networkPassphrase: string): Promise<string> {
+    const s = this.opts.signTransaction;
+    if (s instanceof Keypair) {
+      const tx = TransactionBuilder.fromXDR(xdr, networkPassphrase);
+      tx.sign(s);
+      return tx.toXDR();
+    }
+    const fn = typeof s === "function" ? s : s.signTransaction.bind(s);
+    const { signedTxXdr } = await fn(xdr, { networkPassphrase, address: this.opts.publicKey });
+    return signedTxXdr;
+  }
+
+  signOut(): void {
+    this.token = null;
+    this.opts.storage?.removeItem(this.storageKey);
+  }
+
+  /** Client only. `content` must be exactly the text whose hash was passed to `createEscrow`. */
+  async uploadTerms(escrowId: bigint | number, content: string): Promise<void> {
+    await this.authed(`/escrows/${escrowId}/terms`, { method: "PUT", body: { content } });
+  }
+
+  /** Freelancer only, after `submitMilestone`. `content` must be exactly what was submitted. */
+  async uploadDelivery(escrowId: bigint | number, milestone: number, content: string): Promise<void> {
+    await this.authed(`/escrows/${escrowId}/milestones/${milestone}/delivery`, { method: "PUT", body: { content } });
+  }
+
+  /**
+   * Parties only. With `interactive: false` it never opens the wallet: if there is
+   * no valid session it throws a `TrevloraApiError` with status 401 instead.
+   */
+  async getDocuments(escrowId: bigint | number, opts: { interactive?: boolean } = {}): Promise<EscrowDocuments> {
+    const res = await this.authed(`/escrows/${escrowId}/documents`, {}, opts.interactive ?? true);
+    return (await res.json()) as EscrowDocuments;
+  }
+
+  // Sign in on first use, and once more if the session has expired.
+  private async authed(path: string, init: { method?: string; body?: unknown } = {}, interactive = true): Promise<Response> {
+    if (!this.token) {
+      if (!interactive) throw new TrevloraApiError(401, "Sign in required");
+      await this.signIn();
+    }
+    try {
+      return await this.fetch(path, init);
+    } catch (e) {
+      if (e instanceof TrevloraApiError && e.status === 401) {
+        this.signOut();
+        if (!interactive) throw e;
+        await this.signIn();
+        return this.fetch(path, init);
+      }
+      throw e;
+    }
+  }
+
+  private async fetch(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<Response> {
+    const res = await fetch(this.opts.apiUrl.replace(/\/$/, "") + path, {
+      method: init.method ?? "GET",
+      headers: {
+        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+        ...(init.auth !== false && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+      },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+    if (!res.ok) {
+      const message = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? res.statusText;
+      throw new TrevloraApiError(res.status, message);
+    }
+    return res;
+  }
+}

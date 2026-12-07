@@ -1,0 +1,14 @@
+# Local PostgreSQL for the document service (apps/api).
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: trevlora
+      POSTGRES_PASSWORD: trevlora
+      POSTGRES_DB: trevlora
+    ports:
+      - "5432:5432"
+    volumes:
+      - trevlora-db:/var/lib/postgresql/data
+volumes:
+  trevlora-db:
