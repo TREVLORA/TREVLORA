@@ -19,7 +19,19 @@ pnpm -r test
 2. Branch from `main`: `feat/...`, `fix/...`, `docs/...`.
 3. Keep PRs focused. Include tests for behavior changes.
 4. If you change the contract interface, run `./scripts/gen-bindings.sh` and commit the regenerated `packages/sdk/src/generated.ts`.
-5. Make sure CI passes: `cargo fmt --check`, `cargo clippy`, contract tests, SDK typecheck and tests.
+5. Make sure CI passes. Run what your change touches:
+
+| Area | Commands |
+|---|---|
+| Contract | `cargo fmt --all -- --check`, `cargo clippy -p trevlora-escrow --all-targets -- -D warnings`, `cargo test -p trevlora-escrow` |
+| SDK, UI, CLI | `pnpm --filter @trevlora/<pkg> typecheck` and `test` (build the SDK first: `pnpm --filter @trevlora/sdk build`) |
+| Web app | `pnpm --filter @trevlora/web lint`, `typecheck`, `test`, `build` |
+| Document service | `pnpm --filter @trevlora/api typecheck` and `test` |
+| Docker | `docker compose up --build` starts the whole stack |
+
+## Finding something to work on
+
+Issues labelled [good first issue](https://github.com/TREVLORA/TREVLORA/labels/good%20first%20issue) are scoped with hints and acceptance criteria. Docs fixes and extra tests are always welcome. Please don't open issues or PRs just to add activity.
 
 ## Contract changes
 
