@@ -356,7 +356,9 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Review period with auto-approval when a client goes silent
 - [ ] Event indexer and history API (RPC keeps about 7 days of events)
 - [ ] Optional end-to-end encryption for stored documents
-- [ ] Reusable React components
+- [x] Reusable React components (`@trevlora/ui`)
+- [x] Read-only CLI, rate limiting and a one-command Docker stack
+- [ ] Browser end-to-end tests in CI ([#6](https://github.com/TREVLORA/TREVLORA/issues/6))
 - [ ] Multi-party approvals
 - [ ] Independent security audit, required before any mainnet deployment
 
