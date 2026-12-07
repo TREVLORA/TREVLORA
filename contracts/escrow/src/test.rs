@@ -1267,3 +1267,19 @@ fn review_deadline_overflow_is_an_error_not_a_wrap() {
     );
     assert_eq!(s.token.balance(&s.freelancer), 0);
 }
+
+#[test]
+fn contract_balance_matches_remaining_across_escrows() {
+    let s = setup();
+    let a = create_500(&s);
+    let b = create_500(&s);
+    s.escrow.fund_escrow(&a);
+    s.escrow.fund_escrow(&b);
+    s.escrow.submit_milestone(&a, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&a, &0);
+    s.escrow.cancel_escrow(&b, &s.freelancer);
+
+    let held = s.escrow.get_escrow(&a).remaining() + s.escrow.get_escrow(&b).remaining();
+    assert_eq!(s.token.balance(&s.escrow.address), held);
+    assert_eq!(held, 400);
+}
