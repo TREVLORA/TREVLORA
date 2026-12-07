@@ -33,7 +33,7 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
 
   return (
     <section aria-labelledby="recent-heading">
-      <div className="flex flex-wrap items-end justify-between gap-2">
+      <Reveal className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 id="recent-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
             Live on Testnet
@@ -45,7 +45,7 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
         <Link href="/verify" className="text-sm font-medium text-emerald-700 hover:underline">
           Look up an escrow →
         </Link>
-      </div>
+      </Reveal>
 
       {failed ? (
         <Card className="mt-4 text-sm text-slate-600">Couldn&apos;t reach Stellar RPC just now. Try reloading the page.</Card>
@@ -57,8 +57,8 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
         <Card className="mt-4 text-sm text-slate-600">No escrows yet. Be the first to create one.</Card>
       ) : (
         <ul className="mt-4 grid gap-3 sm:grid-cols-2">
-          {escrows.map((e) => (
-            <li key={e.id.toString()}>
+          {escrows.map((e, i) => (
+            <Reveal as="li" key={e.id.toString()} delay={(i % 2) * 120}>
               <Link
                 href={`/escrows/${e.id}`}
                 className="block rounded-xl border border-slate-200 bg-white p-4 transition hover:border-emerald-300 hover:shadow-sm"
@@ -74,7 +74,7 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
                   {e.milestones.length} milestone{e.milestones.length === 1 ? "" : "s"} · {shortAddress(e.client)} → {shortAddress(e.freelancer)}
                 </p>
               </Link>
-            </li>
+            </Reveal>
           ))}
         </ul>
       )}
@@ -181,14 +181,16 @@ export function FaqSection() {
         Questions
       </h2>
       <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-        {faqs.map(([q, a]) => (
-          <details key={q} className="group px-4 py-3">
+        {faqs.map(([q, a], i) => (
+          <Reveal as="div" key={q} delay={Math.min(i, 2) * 80} threshold={0.5}>
+          <details className="group px-4 py-3">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
               {q}
               <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-45">+</span>
             </summary>
             <p className="mt-2 text-sm text-slate-600">{a}</p>
           </details>
+          </Reveal>
         ))}
       </div>
       <p className="mt-3 text-xs text-slate-500">
