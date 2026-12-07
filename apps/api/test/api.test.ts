@@ -267,3 +267,11 @@ describe("rate limiting", () => {
     expect((await put(freelancerToken)).status).toBe(403);
   });
 });
+
+describe("fallbacks", () => {
+  it("answers unknown routes with JSON 404", async () => {
+    const res = await app.request("/nope");
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "Not found" });
+  });
+});

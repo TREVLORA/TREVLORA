@@ -169,6 +169,8 @@ export function createApp(deps: AppDeps) {
     });
   });
 
+  app.notFound((c) => c.json({ error: "Not found" }, 404));
+
   app.onError((e, c) => {
     console.error(e);
     return c.json({ error: "Internal error" }, 500);
