@@ -34,3 +34,16 @@ describe("rate limit settings", () => {
     expect(c.trustProxy).toBe(true);
   });
 });
+
+describe("port and contract settings", () => {
+  it("defaults to port 8787 and the deployed Testnet contract", () => {
+    const c = loadConfig({});
+    expect(c.port).toBe(8787);
+    expect(c.contractId).toMatch(/^C[A-Z2-7]{55}$/);
+  });
+  it("reads PORT and TREVLORA_CONTRACT_ID", () => {
+    const c = loadConfig({ PORT: "9000", TREVLORA_CONTRACT_ID: "CCUSTOM" });
+    expect(c.port).toBe(9000);
+    expect(c.contractId).toBe("CCUSTOM");
+  });
+});
