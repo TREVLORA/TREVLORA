@@ -65,7 +65,7 @@ describe("list", () => {
     const out = await run(["list"], reader());
     const lines = out.split("\n");
     expect(lines[0]).toMatch(/^ID\s+STATUS\s+TOTAL\s+CLIENT\s+FREELANCER$/);
-    expect(lines[1]).toMatch(/^#7\s+Funded\s+300\s+GCLIE…LIENT\s+GFREE…FREE$/);
+    expect(lines[1]).toMatch(/^#7\s+Funded\s+300\s+GCLIE…LIENT\s+GFREE…RFREE$/);
     expect(lines).toHaveLength(3);
   });
   it("passes the filters through", async () => {
