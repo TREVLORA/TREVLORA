@@ -80,3 +80,48 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
     </section>
   );
 }
+
+const roles: { role: string; can: string[]; cannot: string }[] = [
+  {
+    role: "Client",
+    can: ["Funds the escrow", "Approves or rejects each delivery", "Reclaims work that was never delivered after its deadline", "Raises a dispute, or concedes one (pays in full)"],
+    cannot: "Cannot take funds back once the freelancer has submitted work.",
+  },
+  {
+    role: "Freelancer",
+    can: ["Submits each milestone", "Claims payment if the client stays silent past the review period", "Raises a dispute, or concedes one (refunds in full)", "Withdraws from the job, refunding unpaid milestones"],
+    cannot: "Cannot pay themselves without the client's approval or an expired review period.",
+  },
+  {
+    role: "Arbiter (optional)",
+    can: ["Splits a disputed milestone between the two sides"],
+    cannot: "Can never send funds to anyone except the client or the freelancer.",
+  },
+];
+
+/** Who can do what, in plain words. Mirrors the contract's rules. */
+export function RolesSection() {
+  return (
+    <section aria-labelledby="roles-heading">
+      <h2 id="roles-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        Who can do what
+      </h2>
+      <div className="mt-4 grid gap-4 md:grid-cols-3">
+        {roles.map((r) => (
+          <Card key={r.role} className="flex flex-col">
+            <h3 className="font-medium">{r.role}</h3>
+            <ul className="mt-2 flex-1 space-y-1.5 text-sm text-slate-600">
+              {r.can.map((c) => (
+                <li key={c} className="flex gap-2">
+                  <span aria-hidden="true" className="text-emerald-600">✓</span>
+                  <span>{c}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">{r.cannot}</p>
+          </Card>
+        ))}
+      </div>
+    </section>
+  );
+}
