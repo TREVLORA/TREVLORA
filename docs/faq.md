@@ -40,7 +40,7 @@ No. Trevlora runs on Testnet only, and mainnet is blocked on an independent audi
 The contract extends the lifetime of an escrow's storage by about 120 days every time it is read or written. An escrow nobody touches for longer than that could expire, so check on long-running agreements.
 
 ## How do I verify a delivery is the one I approved?
-Each submission is a SHA-256 hash recorded on-chain. Hash the delivery text yourself (the CLI has a `hash` command) and compare it with the milestone's on-chain `submission`. The web app does this for you and flags mismatches.
+Each submission is a SHA-256 hash recorded on-chain. Hash the delivery text yourself (the CLI has a `hash` command) and compare it with the milestone's on-chain `submission`. The web app also re-hashes the documents it shows you.
 
 ## How can I contribute?
 Pick an issue labelled `good first issue` and follow [CONTRIBUTING.md](../CONTRIBUTING.md).
