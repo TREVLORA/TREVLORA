@@ -83,4 +83,18 @@ describe("fetchEscrowEvents", () => {
     await fetchEscrowEvents(server, "CONTRACT", 1n);
     expect(getEvents.mock.calls[0][0]).toMatchObject({ startLedger: 100, limit: 200 });
   });
+
+  it("starts near the creation time when `since` is given, never before the oldest ledger", async () => {
+    const now = Math.floor(Date.now() / 1000);
+    const recent = fakeServer([{ events: [], cursor: cursorAt(1000), latestLedger: 1000 }]);
+    await fetchEscrowEvents(recent.server, "CONTRACT", 1n, { since: now - 500 });
+    // ~100 ledgers back at 5 s each, plus a 100-ledger safety margin
+    const start = recent.getEvents.mock.calls[0][0]!.startLedger;
+    expect(start).toBeGreaterThanOrEqual(1000 - 100 - 100 - 2);
+    expect(start).toBeLessThanOrEqual(1000 - 100 - 100 + 2);
+
+    const old = fakeServer([{ events: [], cursor: cursorAt(1000), latestLedger: 1000 }]);
+    await fetchEscrowEvents(old.server, "CONTRACT", 1n, { since: now - 10_000_000 });
+    expect(old.getEvents.mock.calls[0][0]!.startLedger).toBe(100);
+  });
 });
