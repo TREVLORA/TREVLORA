@@ -337,3 +337,14 @@ describe("malformed upload bodies", () => {
     expect(res.status).toBe(400);
   });
 });
+
+describe("the arbiter", () => {
+  it("can read documents but cannot upload any", async () => {
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    const a = await login(arbiter);
+    const docs = (await (await call("/escrows/1/documents", a)).json()) as { terms: { content: string } };
+    expect(docs.terms.content).toBe(TERMS);
+    expect((await call("/escrows/1/terms", a, "PUT", { content: TERMS })).status).toBe(403);
+    expect((await call("/escrows/1/milestones/0/delivery", a, "PUT", { content: DELIVERY })).status).toBe(403);
+  });
+});
