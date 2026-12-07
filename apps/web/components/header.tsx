@@ -4,8 +4,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWallet } from "@/lib/wallet";
-import { Button, cx } from "./ui";
-import { shortAddress } from "./address";
+import { WalletButton } from "@trevlora/ui";
+import { cx } from "./ui";
 import { useToast, errorText } from "./toast";
 
 const nav = [
@@ -57,23 +57,12 @@ export function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 sm:inline">Testnet</span>
-          {address ? (
-            <div className="flex items-center gap-2">
-              <span className="font-mono text-sm text-slate-700" title={address}>
-                {shortAddress(address)}
-              </span>
-              <Button variant="ghost" onClick={disconnect}>
-                Disconnect
-              </Button>
-            </div>
-          ) : (
-            <Button
-              loading={connecting}
-              onClick={() => connect().catch((e) => toast({ kind: "error", message: errorText(e) }))}
-            >
-              Connect wallet
-            </Button>
-          )}
+          <WalletButton
+            address={address}
+            connecting={connecting}
+            onConnect={() => connect().catch((e) => toast({ kind: "error", message: errorText(e) }))}
+            onDisconnect={disconnect}
+          />
         </div>
       </div>
       <nav className="flex gap-1 border-t border-slate-100 px-4 py-2 sm:hidden">
