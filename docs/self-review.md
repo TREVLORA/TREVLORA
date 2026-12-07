@@ -2,7 +2,7 @@
 
 **This is not an independent audit.** It is a line-by-line review of `contracts/escrow/src/lib.rs` by the project's own tooling and maintainers, written so that an external auditor starts from a list of known issues rather than a blank page. It does not replace an audit, and nothing here should be read as a claim that the contract is safe for real funds. See [audit-readiness](audit-readiness.md) for the map of security properties and [security](security.md) for the trust model.
 
-Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs` (findings 1 to 6), then the document service and the web app's document handling (findings 7 to 10). Findings 7 to 10 are fixed. Findings 1 to 6 are in the contract, which is deployed, so changing it means a redeploy and regenerated bindings. They are left for a maintainer to decide.
+Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs` (findings 1 to 6), then the document service and the web app's document handling (findings 7 to 10). All of findings 1, 2, 4, 5 and 7 to 10 are fixed. Findings 3 and 6 are design trade-offs that remain. The contract fixes shipped in a redeployed Testnet contract, so escrows made on the earlier one keep its old behaviour.
 
 ## What held up
 
@@ -16,39 +16,37 @@ Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `sto
 
 | # | Severity | Finding |
 |---|---|---|
-| 1 | Medium | Approval is not bound to a specific submission |
-| 2 | Medium | A rejected submission permanently blocks the deadline refund |
+| 1 | Medium | Approval is not bound to a specific submission (fixed) |
+| 2 | Medium | A rejected submission permanently blocks the deadline refund (fixed) |
 | 3 | Low | A dispute can freeze a milestone indefinitely without an arbiter |
-| 4 | Low | Milestone titles have no length limit |
-| 5 | Low | Admin transfer is a single step |
+| 4 | Low | Milestone titles have no length limit (fixed) |
+| 5 | Low | Admin transfer is a single step (fixed) |
 | 6 | Info | Submissions are accepted after the deadline |
 | 7 | High | The web app checked documents against a hash the service supplied (fixed) |
 | 8 | Medium | Request bodies were read into memory before the size check (fixed) |
 | 9 | Medium | The first `X-Forwarded-For` entry was trusted, so limits could be dodged (fixed) |
 | 10 | Low | A mistyped rate-limit setting silently turned the limit off (fixed) |
 
-### 1. Approval is not bound to a specific submission (medium)
-`approve_milestone(escrow_id, milestone)` pays whatever submission is current. `submit_milestone` may replace a submission that is still awaiting review. If the freelancer resubmits between the moment the client reviews a delivery and the moment the approval executes, the client pays for a delivery they never saw. A test (`approval_pays_whatever_submission_is_current`) documents this.
-**Suggested fix:** add an `expected_submission: BytesN<32>` argument to `approve_milestone` and `claim_auto_approval`, and fail if it differs from the stored value. This changes the interface, so it needs a redeploy and regenerated bindings.
+### 1. Approval is not bound to a specific submission (medium, fixed)
+`approve_milestone(escrow_id, milestone)` pays whatever submission is current. `submit_milestone` may replace a submission that is still awaiting review. If the freelancer resubmits between the moment the client reviews a delivery and the moment the approval executes, the client pays for a delivery they never saw. **Fix:** `approve_milestone` and `claim_auto_approval` now take `expected_submission` and fail with `SubmissionMismatch` if it differs from the stored value. Tests: `approval_must_name_the_submission_that_was_reviewed`, `auto_approval_must_name_the_current_submission_too`.
 
-### 2. A rejected submission permanently blocks the deadline refund (medium)
-`claim_refund` requires that no submission was ever recorded. Rejection returns the milestone to `Pending` but keeps the old submission, so a freelancer who submits anything and then disappears leaves the client unable to reclaim that milestone. Without an arbiter the client's only way out is to ask the freelancer to cancel. This is intended (`late_submission_blocks_refund` tests it) but it is a real trade-off.
-**Suggested fix:** clear `submission` and `submitted_at` on rejection, or allow a refund after a rejection once the deadline has passed.
+### 2. A rejected submission permanently blocks the deadline refund (medium, fixed)
+`claim_refund` requires that no submission was ever recorded. Rejection returns the milestone to `Pending` but keeps the old submission, so a freelancer who submits anything and then disappears leaves the client unable to reclaim that milestone. Without an arbiter the client's only way out is to ask the freelancer to cancel. **Fix:** rejection now clears `submission` and `submitted_at`, so a milestone that was never delivered acceptably can be refunded after its deadline. Test: `rejection_clears_the_submission_so_the_deadline_refund_works`.
 
 ### 3. A dispute can freeze a milestone indefinitely (low)
 Either party may dispute a `Pending` or `Submitted` milestone. Without an arbiter the client can only resolve by paying in full and the freelancer only by refunding in full, so a party who refuses to concede keeps the funds locked, including after a deadline. This is documented, and it hurts both sides equally, but it is a griefing path.
 **Mitigation:** the FAQ tells parties to agree on an arbiter. A timeout after which an unresolved dispute can be split or refunded is an option.
 
-### 4. Milestone titles have no length limit (low)
+### 4. Milestone titles have no length limit (low, fixed)
 `MilestoneInput.title` is an unbounded `String`, and up to 20 milestones live in one storage entry. A very large title can push the entry toward Soroban's size limits so that later writes, such as a submission, fail. Only the creating client can cause it, but the freelancer would then be affected.
-**Suggested fix:** cap the title length (for example 128 bytes) in `create_escrow` and return `InvalidMilestoneTitle`.
+**Fix:** titles must be 1 to 128 bytes, otherwise `InvalidMilestoneTitle`. Test: `milestone_titles_must_be_present_and_short`.
 
-### 5. Admin transfer is a single step (low)
+### 5. Admin transfer is a single step (low, fixed)
 `set_admin` takes effect immediately. A typo in the new address permanently loses control of the allowlist. The admin cannot touch escrow funds, so the impact is limited to being unable to list new tokens.
-**Suggested fix:** two-step transfer (propose, then accept).
+**Fix:** `set_admin` is replaced by `propose_admin` and `accept_admin`. Tests: `admin_handover_moves_the_allowlist_power`, `admin_handover_needs_a_pending_proposal_and_the_proposed_signature`.
 
 ### 6. Submissions are accepted after the deadline (info)
-A freelancer who submits after the deadline but before the client calls `claim_refund` blocks the refund. Combined with finding 2, a client should claim a refund promptly after a deadline passes. This is covered by `late_submission_blocks_refund`.
+A freelancer who submits after the deadline but before the client calls `claim_refund` holds the refund up until the client rejects that submission, which now clears it (finding 2). A client should still claim promptly after a deadline passes. Covered by `late_submission_blocks_refund`.
 
 ### 7. Documents were verified against a service-supplied hash (high, fixed)
 The web app showed "✓ Matches the fingerprint recorded on-chain" after comparing a document with the `hash` field the document service returned. A dishonest or compromised service could send altered text with a matching hash and still get the tick, which defeats the claim that the service cannot alter documents unnoticed. The check now compares against the hash the page read from the contract (`termsHash`, or the milestone's `submission`), and the current delivery is picked by that hash rather than by the service's `current` flag. Earlier submissions are shown without a verdict, because the chain no longer holds their hash.
