@@ -1238,3 +1238,19 @@ fn completed_escrow_is_final() {
     assert!(s.escrow.try_claim_auto_approval(&id, &0).is_err());
     assert_eq!(s.token.balance(&s.escrow.address), 0);
 }
+
+#[test]
+fn admin_handover_moves_the_allowlist_power() {
+    let s = setup();
+    let new_admin = Address::generate(&s.env);
+    s.escrow.set_admin(&new_admin);
+    assert_eq!(s.escrow.admin(), new_admin);
+    let other = Address::generate(&s.env);
+    s.escrow.set_token_allowed(&other, &true);
+    assert!(s.escrow.is_token_allowed(&other));
+    // Authorization is now required from the new admin.
+    s.escrow.set_token_allowed(&other, &false);
+    let auths = s.env.auths();
+    assert_eq!(auths[auths.len() - 1].0, new_admin);
+    assert!(!s.escrow.is_token_allowed(&other));
+}
