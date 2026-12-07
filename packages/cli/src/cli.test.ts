@@ -135,3 +135,11 @@ describe("hash", () => {
     await expect(run(["hash", "@/definitely/not/here.txt"], reader())).rejects.toThrow(/ENOENT/);
   });
 });
+
+describe("bad flags", () => {
+  it("are usage errors", async () => {
+    await expect(run(["get", "1", "--bogus"], reader())).rejects.toThrow(UsageError);
+    await expect(run(["list", "--limit"], reader())).rejects.toThrow(UsageError);
+    await expect(run(["get", "-1"], reader())).rejects.toThrow(/Unknown option/);
+  });
+});
