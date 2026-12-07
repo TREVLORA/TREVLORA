@@ -22,6 +22,23 @@ describe("createLimiter", () => {
     expect(check("a").ok).toBe(true);
   });
 
+  it("does not count rejected requests against the caller", () => {
+    let t = 0;
+    const check = createLimiter({ limit: 1, windowMs: 1000 }, () => t);
+    check("a");
+    for (t = 100; t < 900; t += 100) expect(check("a").ok).toBe(false);
+    t = 1000; // only the one accepted hit counts, so the window has cleared
+    expect(check("a").ok).toBe(true);
+  });
+
+  it("never reports a retry time below one second", () => {
+    let t = 0;
+    const check = createLimiter({ limit: 1, windowMs: 1000 }, () => t);
+    check("a");
+    t = 999;
+    expect(check("a")).toEqual({ ok: false, retryAfter: 1 });
+  });
+
   it("tracks keys separately", () => {
     const check = createLimiter({ limit: 1, windowMs: 1000 });
     expect(check("a").ok).toBe(true);
