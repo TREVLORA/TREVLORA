@@ -1,0 +1,5 @@
+# Contract and security-sensitive docs need a maintainer's review.
+/contracts/            @thedesign-dev
+/docs/security.md      @thedesign-dev
+/SECURITY.md           @thedesign-dev
+/.github/              @thedesign-dev
