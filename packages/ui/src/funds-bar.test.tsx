@@ -42,4 +42,8 @@ describe("FundsBar", () => {
   it("accepts a className", () => {
     expect(renderToStaticMarkup(<FundsBar escrow={amounts} className="mt-4" />)).toContain('class="tv-funds mt-4"');
   });
+  it("can be slim", () => {
+    expect(renderToStaticMarkup(<FundsBar escrow={amounts} thin />)).toContain("data-thin");
+    expect(renderToStaticMarkup(<FundsBar escrow={amounts} />)).not.toContain("data-thin");
+  });
 });
