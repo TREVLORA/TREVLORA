@@ -1396,3 +1396,16 @@ fn a_token_that_moves_nothing_is_rejected() {
         0
     );
 }
+
+#[test]
+fn a_well_behaved_custom_token_works_end_to_end() {
+    let s = setup();
+    let (id, token) = escrow_with_fee_token(&s, 0); // control: no fee
+    let tok = fee_token::FeeTokenClient::new(&s.env, &token);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(tok.balance(&s.escrow.address), 100);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0);
+    assert_eq!(tok.balance(&s.freelancer), 100);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+}
