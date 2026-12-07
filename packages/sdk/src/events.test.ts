@@ -42,4 +42,20 @@ describe("fetchEscrowEvents", () => {
     expect(e.txHash).toBe("tx500");
     expect(e.at).toEqual(new Date("2027-01-10T12:00:00Z"));
   });
+
+  it("ignores events from failed contract calls but keeps ones without the flag", async () => {
+    const { server } = fakeServer([
+      {
+        events: [
+          raw("milestone_released", 1, {}, { inSuccessfulContractCall: false }),
+          raw("escrow_funded", 2, {}, { inSuccessfulContractCall: true }),
+          raw("escrow_created", 3), // newer RPCs omit the flag entirely
+        ],
+        cursor: cursorAt(1000),
+        latestLedger: 1000,
+      },
+    ]);
+    const events = await fetchEscrowEvents(server, "CONTRACT", 1n);
+    expect(events.map((e) => e.type)).toEqual(["escrow_funded", "escrow_created"]);
+  });
 });
