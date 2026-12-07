@@ -5,6 +5,8 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 ## Unreleased
 
 ### Added
+- Project health files: `NOTICE`, `SUPPORT.md`, a docs index, an expanded code of conduct and a fuller security policy (response targets, scope, safe harbour).
+- Docs: worked `curl` example in the API reference, more FAQ answers and glossary terms.
 - **Review period and auto-approval.** Clients can set a review period (up to 90 days) when creating an escrow. If they don't approve, reject or dispute a submission within it, the freelancer can call `claim_auto_approval` to be paid.
 - `Milestone.submitted_at`, `Escrow.review_period`, the `milestone_auto_approved` event and errors `InvalidReviewPeriod`, `AutoApprovalDisabled`, `ReviewPeriodNotElapsed`.
 - SDK: `claimAutoApproval`, `autoApprovalAt`, `canClaimAutoApproval`.
