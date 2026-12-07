@@ -113,3 +113,22 @@ describe("helpers", () => {
     expect(deadlinePassed(ms(), Date.now())).toBe(false);
   });
 });
+
+
+describe("pendingActions for third parties and edge states", () => {
+  it("asks the arbiter to look at disputes only", () => {
+    const e = escrow({}, [ms({ status: "Disputed" }), ms({ index: 1, title: "Other", status: "Pending" })]);
+    expect(pendingActions(e, ARBITER)).toEqual(['Resolve dispute on "Design"']);
+  });
+  it("lists one entry per milestone that needs the freelancer", () => {
+    const e = escrow({}, [ms(), ms({ index: 1, title: "Build" }), ms({ index: 2, title: "Ship", status: "Released" })]);
+    expect(pendingActions(e, FREELANCER)).toEqual(['Deliver "Design"', 'Deliver "Build"']);
+  });
+  it("asks for nothing on a cancelled escrow", () => {
+    expect(pendingActions(escrow({ status: "Cancelled" }), CLIENT)).toEqual([]);
+    expect(pendingActions(escrow({ status: "Cancelled" }), FREELANCER)).toEqual([]);
+  });
+  it("asks for nothing from a signed-out visitor", () => {
+    expect(pendingActions(escrow({ status: "Created" }), null)).toEqual([]);
+  });
+});
