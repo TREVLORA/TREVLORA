@@ -247,26 +247,7 @@ impl TrevloraEscrow {
     pub fn approve_milestone(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
         let mut escrow = load_funded(&env, escrow_id)?;
         escrow.client.require_auth();
-
-        let mut m = get_milestone(&escrow, milestone)?;
-        if m.status != MilestoneStatus::Submitted {
-            return Err(Error::InvalidMilestoneState);
-        }
-        let amount = m.amount;
-        m.status = MilestoneStatus::Released;
-        escrow.milestones.set(milestone, m);
-        let freelancer = escrow.freelancer.clone();
-        pay(&env, &mut escrow, &freelancer, amount, true)?;
-
-        MilestoneReleased {
-            escrow_id,
-            milestone,
-            amount,
-        }
-        .publish(&env);
-        finish_if_done(&env, &mut escrow);
-        save_escrow(&env, &escrow);
-        Ok(())
+        release_milestone(&env, &mut escrow, milestone)
     }
 
     /// Client reclaims a milestone whose deadline has passed without any
@@ -502,6 +483,30 @@ fn pay(
         escrow.refunded_amount += amount;
     }
     token::Client::new(env, &escrow.token).transfer(&env.current_contract_address(), to, &amount);
+    Ok(())
+}
+
+/// Pay a `Submitted` milestone to the freelancer and persist the escrow.
+/// Callers are responsible for authorization.
+fn release_milestone(env: &Env, escrow: &mut Escrow, milestone: u32) -> Result<(), Error> {
+    let mut m = get_milestone(escrow, milestone)?;
+    if m.status != MilestoneStatus::Submitted {
+        return Err(Error::InvalidMilestoneState);
+    }
+    let amount = m.amount;
+    m.status = MilestoneStatus::Released;
+    escrow.milestones.set(milestone, m);
+    let freelancer = escrow.freelancer.clone();
+    pay(env, escrow, &freelancer, amount, true)?;
+
+    MilestoneReleased {
+        escrow_id: escrow.id,
+        milestone,
+        amount,
+    }
+    .publish(env);
+    finish_if_done(env, escrow);
+    save_escrow(env, escrow);
     Ok(())
 }
 
