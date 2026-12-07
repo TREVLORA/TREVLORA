@@ -49,7 +49,7 @@ Each write simulates first and throws a `TrevloraError` with a `code` (such as `
 | `claimRefund(id, index)` | client |
 | `raiseDispute(id, index)` | either |
 | `resolveDispute(id, index, toFreelancer)` | client / freelancer / arbiter |
-| `cancelEscrow(id)` | see contract rules |
+| `cancelEscrow(id)` | client or freelancer before funding; freelancer only after funding |
 
 `terms` and `delivery` take text, bytes, or a 32-byte hex hash. Only the SHA-256 hash is stored on-chain, so keep the originals somewhere your users can reach.
 

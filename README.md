@@ -119,7 +119,8 @@ stateDiagram-v2
 | Reclaim an undelivered, overdue milestone | ✅ | | | |
 | Raise a dispute | ✅ | ✅ | | |
 | Settle a dispute | pay in full | refund in full | any split | |
-| Cancel after funding | | ✅ | | |
+| Cancel before funding | ✅ | ✅ | | |
+| Cancel after funding (refunds unpaid milestones) | | ✅ | | |
 | Edit the token allowlist | | | | ✅ |
 | Move or freeze escrowed funds | ❌ | ❌ | ❌ | ❌ |
 
