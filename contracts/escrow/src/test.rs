@@ -1296,3 +1296,89 @@ fn approval_requires_the_clients_authorization() {
     assert_eq!(auths[0].0, s.client);
     assert_ne!(auths[0].0, s.freelancer);
 }
+
+/// A token that keeps part of every transfer, to prove the escrow refuses
+/// tokens that don't deliver the full amount.
+mod fee_token {
+    use soroban_sdk::{contract, contractimpl, contracttype, Address, Env};
+
+    #[contracttype]
+    enum Key {
+        Fee,
+        Balance(Address),
+    }
+
+    #[contract]
+    pub struct FeeToken;
+
+    #[contractimpl]
+    impl FeeToken {
+        /// `fee_bps`: share of each transfer that vanishes, in basis points.
+        pub fn __constructor(env: Env, fee_bps: u32) {
+            env.storage().instance().set(&Key::Fee, &fee_bps);
+        }
+
+        pub fn mint(env: Env, to: Address, amount: i128) {
+            let b = Self::balance(env.clone(), to.clone());
+            env.storage()
+                .persistent()
+                .set(&Key::Balance(to), &(b + amount));
+        }
+
+        pub fn balance(env: Env, id: Address) -> i128 {
+            env.storage()
+                .persistent()
+                .get(&Key::Balance(id))
+                .unwrap_or(0)
+        }
+
+        pub fn transfer(env: Env, from: Address, to: Address, amount: i128) {
+            from.require_auth();
+            let fee_bps: u32 = env.storage().instance().get(&Key::Fee).unwrap_or(0);
+            let received = amount - amount * fee_bps as i128 / 10_000;
+            let from_balance = Self::balance(env.clone(), from.clone());
+            env.storage()
+                .persistent()
+                .set(&Key::Balance(from), &(from_balance - amount));
+            let to_balance = Self::balance(env.clone(), to.clone());
+            env.storage()
+                .persistent()
+                .set(&Key::Balance(to), &(to_balance + received));
+        }
+    }
+}
+
+/// An escrow denominated in a token that charges `fee_bps` on every transfer.
+fn escrow_with_fee_token(s: &Setup, fee_bps: u32) -> (u64, Address) {
+    let e = &s.env;
+    let token = e.register(fee_token::FeeToken, (fee_bps,));
+    s.escrow.set_token_allowed(&token, &true);
+    fee_token::FeeTokenClient::new(e, &token).mint(&s.client, &1_000);
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &token,
+        &None,
+        &hash(e, 0),
+        &0u64,
+        &vec![e, ms(e, "work", 100, 0)],
+    );
+    (id, token)
+}
+
+#[test]
+fn fee_on_transfer_tokens_are_rejected_at_funding() {
+    let s = setup();
+    let (id, token) = escrow_with_fee_token(&s, 100); // 1% fee
+    let tok = fee_token::FeeTokenClient::new(&s.env, &token);
+
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::TransferMismatch))
+    );
+    // The failed call is rolled back: nothing moved and the escrow is still unfunded.
+    assert_eq!(tok.balance(&s.client), 1_000);
+    assert_eq!(tok.balance(&s.escrow.address), 0);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Created);
+    assert_eq!(s.escrow.get_escrow(&id).funded_amount, 0);
+}
