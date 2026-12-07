@@ -20,7 +20,7 @@ function Landing() {
   const { connect, connecting } = useWallet();
   const toast = useToast();
   return (
-    <div className="space-y-20 py-10 sm:py-14">
+    <div className="mx-auto max-w-5xl space-y-28 py-12 sm:space-y-36 sm:py-20">
       <section className="max-w-3xl">
         <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Open-source escrow on Stellar</p>
         <h1 className="mt-5 text-4xl font-semibold tracking-tight text-slate-900 sm:text-6xl sm:leading-[1.05]">
@@ -46,17 +46,17 @@ function Landing() {
 
       <HowItWorks />
 
-      <section className="grid gap-4 sm:grid-cols-3">
+      <section className="grid gap-10 sm:grid-cols-3 sm:gap-12">
         {[
           ["Non-custodial", "Funds can only ever go to the client or the freelancer. The contract admin can't move them."],
           ["Fair disputes", "Disputes freeze a milestone. Each side can only settle against themselves, unless you agree on an arbiter."],
           ["No surprise refunds", "Deadlines never trigger payouts on their own. A client can reclaim only work that was never delivered."],
         ].map(([t, b], i) => (
           <Reveal key={t} className="h-full" delay={i * 120}>
-            <Card className="h-full">
-              <p className="font-medium">{t}</p>
-              <p className="mt-1 text-sm text-slate-600">{b}</p>
-            </Card>
+            <div className="h-full border-t-2 border-emerald-600 pt-5">
+              <p className="text-lg font-semibold tracking-tight">{t}</p>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{b}</p>
+            </div>
           </Reveal>
         ))}
       </section>

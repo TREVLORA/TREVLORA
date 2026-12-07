@@ -72,7 +72,7 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
       ) : escrows.length === 0 ? (
         <Card className="mt-4 text-sm text-slate-600">No escrows yet. Be the first to create one.</Card>
       ) : (
-        <ul className="mt-6 grid gap-3">
+        <ul className="mt-8 grid gap-4">
           {escrows.map((e, i) => (
             <Reveal as="li" key={e.id.toString()} delay={i * 180} threshold={0.4}>
               <Link
@@ -125,12 +125,12 @@ export function RolesSection() {
           Who can do what
         </SectionTitle>
       </Reveal>
-      <div className="mt-6 grid gap-4 md:grid-cols-3">
+      <div className="mt-8 grid gap-6 md:grid-cols-3">
         {roles.map((r, i) => (
           <Reveal key={r.role} className="h-full" delay={i * 120}>
-          <Card className="flex h-full flex-col">
+          <Card className="flex h-full flex-col p-6 shadow-none">
             <h3 className="text-base font-semibold">{r.role}</h3>
-            <ul className="mt-2 flex-1 space-y-1.5 text-sm text-slate-600">
+            <ul className="mt-4 flex-1 space-y-2.5 text-sm text-slate-600">
               {r.can.map((c) => (
                 <li key={c} className="flex gap-2">
                   <span aria-hidden="true" className="text-emerald-600">✓</span>
@@ -155,18 +155,18 @@ export function SilentClientSection() {
     ["Silence", "If none of that happens, the freelancer can claim payment on their own."],
   ];
   return (
-    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8" threshold={0.2}>
+    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl bg-emerald-50 p-8 sm:p-12" threshold={0.2}>
       <h2 id="silent-heading" className="text-2xl font-semibold tracking-tight">
         What if the client goes quiet?
       </h2>
-      <p className="mt-2 max-w-2xl text-sm text-slate-600">
+      <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
         Clients choose a review period when they create the escrow, from 3 to 30 days or off, and the freelancer sees it before any work starts. It protects
         freelancers from being stuck, and clients keep the final say until it ends.
       </p>
-      <ol className="mt-5 grid gap-4 sm:grid-cols-3">
+      <ol className="mt-8 grid gap-6 sm:grid-cols-3 sm:gap-8">
         {steps.map(([title, body], i) => (
           <Reveal as="li" key={title} className="flex gap-3" delay={300 + i * 200} threshold={0.2}>
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700">{i + 1}</span>
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-emerald-700">{i + 1}</span>
             <div>
               <p className="text-sm font-medium">{title}</p>
               <p className="mt-0.5 text-sm text-slate-600">{body}</p>
@@ -174,7 +174,7 @@ export function SilentClientSection() {
           </Reveal>
         ))}
       </ol>
-      <p className="mt-5 text-xs text-slate-500">
+      <p className="mt-8 text-xs text-slate-500">
         A dispute freezes the milestone, and resubmitting restarts the clock. With the review period off, payment always needs the client.
       </p>
     </Reveal>
@@ -196,10 +196,10 @@ export function FaqSection() {
       <SectionTitle id="faq-heading">
         Questions
       </SectionTitle>
-      <div className="mt-6 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+      <div className="mt-8 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {faqs.map(([q, a], i) => (
           <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
-          <details className="group px-4 py-3">
+          <details className="group px-5 py-4">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
               {q}
               <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-45">+</span>
@@ -243,7 +243,7 @@ export function HowItWorks() {
         {journey.map(([title, body, detail], i) => {
           const last = i === journey.length - 1;
           return (
-            <Reveal as="li" key={title} className="group relative flex gap-5 pb-6 last:pb-0 sm:gap-6" threshold={0.35}>
+            <Reveal as="li" key={title} className="group relative flex gap-5 pb-12 last:pb-0 sm:gap-8" threshold={0.35}>
               {/* The dot and the line below it fill with emerald once the step has revealed. */}
               <div className="flex flex-col items-center">
                 <span className="step-dot grid size-9 shrink-0 place-items-center rounded-full border-2 border-slate-300 bg-white text-sm font-semibold text-slate-500">
@@ -251,10 +251,10 @@ export function HowItWorks() {
                 </span>
                 {!last && <span aria-hidden="true" className="step-line mt-2 w-0.5 flex-1 rounded bg-slate-200" />}
               </div>
-              <div className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+              <div className="min-w-0 max-w-2xl flex-1 pt-1">
                 <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Step {i + 1}</p>
-                <h3 className="mt-1 text-lg font-semibold tracking-tight">{title}</h3>
-                <p className="mt-1.5 text-[0.95rem] text-slate-700">{body}</p>
+                <h3 className="mt-1 text-xl font-semibold tracking-tight">{title}</h3>
+                <p className="mt-2 text-base text-slate-700">{body}</p>
                 <p className="mt-2 text-sm leading-relaxed text-slate-500">{detail}</p>
               </div>
             </Reveal>
