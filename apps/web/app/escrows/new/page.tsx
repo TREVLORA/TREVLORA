@@ -2,19 +2,12 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { StrKey } from "@stellar/stellar-sdk";
-import { toBaseUnits, fromBaseUnits } from "@trevlora/sdk";
+import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
 import { errorText, useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
-
-interface MilestoneDraft {
-  title: string;
-  amount: string;
-  deadline: string;
-}
 
 const emptyMilestone = (): MilestoneDraft => ({ title: "", amount: "", deadline: "" });
 
@@ -53,38 +46,15 @@ function NewEscrowForm({ address }: { address: string }) {
   ]);
   const [touched, setTouched] = useState(false);
 
-  const errors = useMemo(() => {
-    const e: Record<string, string> = {};
-    if (!StrKey.isValidEd25519PublicKey(freelancer.trim())) e.freelancer = "Enter the freelancer's Stellar address (G…).";
-    else if (freelancer.trim() === address) e.freelancer = "The freelancer must be a different account from yours.";
-    if (arbiter.trim()) {
-      if (!StrKey.isValidEd25519PublicKey(arbiter.trim())) e.arbiter = "Enter a valid Stellar address, or leave empty.";
-      else if ([address, freelancer.trim()].includes(arbiter.trim())) e.arbiter = "The arbiter must be a third party.";
-    }
-    if (!terms.trim()) e.terms = "Describe the agreement. Only its fingerprint (hash) is stored on-chain.";
-    if (milestones.length === 0) e.milestones = "Add at least one milestone.";
-    const today = new Date().toISOString().slice(0, 10);
-    milestones.forEach((m, i) => {
-      if (!m.title.trim()) e[`m${i}title`] = "Required";
-      try {
-        if (toBaseUnits(m.amount || "x") <= 0n) throw new Error();
-      } catch {
-        e[`m${i}amount`] = "Enter an amount above 0";
-      }
-      if (m.deadline && m.deadline <= today) e[`m${i}deadline`] = "Must be in the future";
-    });
-    return e;
-  }, [freelancer, arbiter, terms, milestones, address]);
-
-  const total = useMemo(() => {
-    let sum = 0n;
-    for (const m of milestones) {
-      try {
-        sum += toBaseUnits(m.amount);
-      } catch {}
-    }
-    return fromBaseUnits(sum);
-  }, [milestones]);
+  const errors = useMemo(
+    () =>
+      validateEscrowDraft(
+        { client: address, freelancer, arbiter, terms, milestones },
+        new Date().toISOString().slice(0, 10),
+      ),
+    [freelancer, arbiter, terms, milestones, address],
+  );
+  const total = useMemo(() => draftTotal(milestones), [milestones]);
 
   const symbol = TOKENS.find((t) => t.id === token)?.symbol ?? "";
   const valid = Object.keys(errors).length === 0;
@@ -221,7 +191,7 @@ function NewEscrowForm({ address }: { address: string }) {
           <Button
             type="button"
             variant="secondary"
-            disabled={milestones.length >= 20}
+            disabled={milestones.length >= MAX_MILESTONES}
             onClick={() => setMilestones((ms) => [...ms, emptyMilestone()])}
           >
             Add milestone
