@@ -744,3 +744,27 @@ fn review_period_is_stored_and_bounded() {
     );
     assert_eq!(s.escrow.get_escrow(&none).review_period, 0);
 }
+
+#[test]
+fn submission_time_is_recorded_and_resubmission_restarts_it() {
+    let s = setup(); // ledger time starts at 1_000
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(s.escrow.get_milestone(&id, &0).submitted_at, 0);
+
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    assert_eq!(s.escrow.get_milestone(&id, &0).submitted_at, 1_000);
+
+    s.env.ledger().with_mut(|l| l.timestamp = 1_500);
+    s.escrow.reject_submission(&id, &0);
+    s.env.ledger().with_mut(|l| l.timestamp = 2_000);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2));
+    assert_eq!(s.escrow.get_milestone(&id, &0).submitted_at, 2_000);
+
+    // Replacing a submission that is still awaiting review also restarts the clock.
+    s.env.ledger().with_mut(|l| l.timestamp = 2_300);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 3));
+    assert_eq!(s.escrow.get_milestone(&id, &0).submitted_at, 2_300);
+    // Other milestones are untouched.
+    assert_eq!(s.escrow.get_milestone(&id, &1).submitted_at, 0);
+}

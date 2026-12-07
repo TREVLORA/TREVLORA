@@ -217,6 +217,7 @@ impl TrevloraEscrow {
         }
         m.status = MilestoneStatus::Submitted;
         m.submission = Some(submission.clone());
+        m.submitted_at = env.ledger().timestamp();
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
 
