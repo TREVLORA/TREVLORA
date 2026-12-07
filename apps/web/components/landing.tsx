@@ -11,6 +11,15 @@ import { shortAddress } from "@/components/address";
 import { Reveal } from "@/components/reveal";
 import { CountUp } from "@/components/count-up";
 
+/** One heading style for every section, so the page reads as a system. */
+function SectionTitle({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h2 id={id} className="text-2xl font-semibold tracking-tight text-slate-900">
+      {children}
+    </h2>
+  );
+}
+
 /** The latest escrows on the contract, read live from Stellar. Public data, no wallet needed. */
 export function RecentEscrows({ limit = 4 }: { limit?: number }) {
   const { trevlora } = useWallet();
@@ -36,9 +45,9 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
     <section aria-labelledby="recent-heading">
       <Reveal className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="recent-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          <SectionTitle id="recent-heading">
             Live on Testnet
-          </h2>
+          </SectionTitle>
           <p className="mt-1 text-sm text-slate-600">
             {count === null ? (
               "Reading the contract…"
@@ -63,7 +72,7 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
       ) : escrows.length === 0 ? (
         <Card className="mt-4 text-sm text-slate-600">No escrows yet. Be the first to create one.</Card>
       ) : (
-        <ul className="mt-4 grid gap-3">
+        <ul className="mt-6 grid gap-3">
           {escrows.map((e, i) => (
             <Reveal as="li" key={e.id.toString()} delay={i * 180} threshold={0.4}>
               <Link
@@ -112,15 +121,15 @@ export function RolesSection() {
   return (
     <section aria-labelledby="roles-heading">
       <Reveal>
-        <h2 id="roles-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        <SectionTitle id="roles-heading">
           Who can do what
-        </h2>
+        </SectionTitle>
       </Reveal>
-      <div className="mt-4 grid gap-4 md:grid-cols-3">
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
         {roles.map((r, i) => (
           <Reveal key={r.role} className="h-full" delay={i * 120}>
           <Card className="flex h-full flex-col">
-            <h3 className="font-medium">{r.role}</h3>
+            <h3 className="text-base font-semibold">{r.role}</h3>
             <ul className="mt-2 flex-1 space-y-1.5 text-sm text-slate-600">
               {r.can.map((c) => (
                 <li key={c} className="flex gap-2">
@@ -146,8 +155,8 @@ export function SilentClientSection() {
     ["Silence", "If none of that happens, the freelancer can claim payment on their own."],
   ];
   return (
-    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8" threshold={0.2}>
-      <h2 id="silent-heading" className="text-xl font-semibold tracking-tight">
+    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8" threshold={0.2}>
+      <h2 id="silent-heading" className="text-2xl font-semibold tracking-tight">
         What if the client goes quiet?
       </h2>
       <p className="mt-2 max-w-2xl text-sm text-slate-600">
@@ -184,10 +193,10 @@ const faqs: [string, string][] = [
 export function FaqSection() {
   return (
     <section aria-labelledby="faq-heading">
-      <h2 id="faq-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <SectionTitle id="faq-heading">
         Questions
-      </h2>
-      <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
+      </SectionTitle>
+      <div className="mt-6 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {faqs.map(([q, a], i) => (
           <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
           <details className="group px-4 py-3">
@@ -227,26 +236,26 @@ const journey = [
 export function HowItWorks() {
   return (
     <section aria-labelledby="how-heading">
-      <h2 id="how-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+      <SectionTitle id="how-heading">
         How it works
-      </h2>
-      <ol className="mt-6">
+      </SectionTitle>
+      <ol className="mt-8">
         {journey.map(([title, body, detail], i) => {
           const last = i === journey.length - 1;
           return (
-            <Reveal as="li" key={title} className="group relative flex gap-5 pb-14 last:pb-0 sm:gap-8" threshold={0.35}>
+            <Reveal as="li" key={title} className="group relative flex gap-5 pb-6 last:pb-0 sm:gap-6" threshold={0.35}>
               {/* The dot and the line below it fill with emerald once the step has revealed. */}
               <div className="flex flex-col items-center">
-                <span className="step-dot grid size-10 shrink-0 place-items-center rounded-full border-2 border-slate-300 bg-white text-sm font-semibold text-slate-500">
+                <span className="step-dot grid size-9 shrink-0 place-items-center rounded-full border-2 border-slate-300 bg-white text-sm font-semibold text-slate-500">
                   {i + 1}
                 </span>
                 {!last && <span aria-hidden="true" className="step-line mt-2 w-0.5 flex-1 rounded bg-slate-200" />}
               </div>
-              <div className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
-                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Step {i + 1}</p>
-                <h3 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h3>
-                <p className="mt-2 text-base text-slate-700">{body}</p>
-                <p className="mt-3 text-sm text-slate-500">{detail}</p>
+              <div className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white p-5 shadow-sm transition-shadow hover:shadow-md sm:p-6">
+                <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Step {i + 1}</p>
+                <h3 className="mt-1 text-lg font-semibold tracking-tight">{title}</h3>
+                <p className="mt-1.5 text-[0.95rem] text-slate-700">{body}</p>
+                <p className="mt-2 text-sm leading-relaxed text-slate-500">{detail}</p>
               </div>
             </Reveal>
           );

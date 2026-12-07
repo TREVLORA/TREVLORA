@@ -20,17 +20,17 @@ function Landing() {
   const { connect, connecting } = useWallet();
   const toast = useToast();
   return (
-    <div className="space-y-16 py-6">
+    <div className="space-y-20 py-10 sm:py-14">
       <section className="max-w-3xl">
-        <p className="text-sm font-medium text-emerald-700">Open-source escrow on Stellar</p>
-        <h1 className="mt-2 text-4xl font-semibold tracking-tight text-slate-900 sm:text-5xl">
+        <p className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">Open-source escrow on Stellar</p>
+        <h1 className="mt-5 text-4xl font-semibold tracking-tight text-slate-900 sm:text-6xl sm:leading-[1.05]">
           Get paid for the work. Pay only for what&apos;s delivered.
         </h1>
-        <p className="mt-4 text-lg text-slate-600">
+        <p className="mt-6 max-w-2xl text-lg leading-relaxed text-slate-600">
           Trevlora locks payment in a smart contract and releases it milestone by milestone. Neither side has to
           trust the other, and nobody, Trevlora included, can touch the funds.
         </p>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-8 flex flex-wrap gap-3">
           <Button
             loading={connecting}
             onClick={() => connect().catch((e) => toast({ kind: "error", message: errorText(e) }))}
