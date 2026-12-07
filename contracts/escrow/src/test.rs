@@ -493,6 +493,22 @@ fn late_submission_blocks_refund() {
 }
 
 #[test]
+fn approval_pays_whatever_submission_is_current() {
+    // Known limitation (docs/self-review.md, finding 1): approve_milestone does
+    // not name the submission being approved, so a resubmission that lands
+    // before the approval is the one that gets paid.
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1)); // what the client reviewed
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2)); // replaced before approval lands
+    s.escrow.approve_milestone(&id, &0);
+    let m = s.escrow.get_milestone(&id, &0);
+    assert_eq!(m.status, MilestoneStatus::Released);
+    assert_eq!(m.submission, Some(hash(&s.env, 2)));
+}
+
+#[test]
 fn cancel_rules() {
     let s = setup();
     // Unfunded: client may cancel.
