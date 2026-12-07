@@ -279,9 +279,10 @@ flowchart LR
 ```
 contracts/escrow/    Soroban escrow contract (Rust) and its tests
 packages/sdk/        @trevlora/sdk: typed client, generated from the contract spec
+packages/ui/         @trevlora/ui: React status badges, wallet button, milestone list
 apps/web/            Next.js web app
 apps/api/            Document service: stores terms and deliveries, checked against on-chain hashes
-examples/            End-to-end Testnet script
+examples/            Runnable Testnet scripts: full flow and auto-approval
 scripts/             Build, binding generation, Testnet deployment
 docs/                Architecture, contract reference, security model, integration guide, deployment
 ```
