@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { nativeToScVal, type rpc } from "@stellar/stellar-sdk";
 import { fetchEscrowEvents } from "./events.js";
@@ -24,7 +25,7 @@ function raw(type: string, ledger: number, data: { milestone?: number; amount?: 
 const cursorAt = (ledger: number) => `${BigInt(ledger) << 32n}-0`;
 
 function fakeServer(pages: object[], health = { oldestLedger: 100, latestLedger: 1000 }) {
-  const getEvents = vi.fn(async () => pages.shift());
+  const getEvents = vi.fn(async (_request?: Record<string, any>) => pages.shift());
   const server = { getHealth: async () => health, getEvents } as unknown as rpc.Server;
   return { server, getEvents };
 }
