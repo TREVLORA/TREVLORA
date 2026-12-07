@@ -57,7 +57,7 @@ Limits are kept in memory, so with several instances each enforces its own count
 Production start (see also [docs/deployment.md](../../docs/deployment.md), including a one-click Render blueprint):
 
 ```bash
-docker compose up -d db          # PostgreSQL, see ../../docker-compose.yml
+docker compose up -d db          # only PostgreSQL; plain `docker compose up` runs the whole stack
 export DATABASE_URL=postgres://trevlora:trevlora@localhost:5432/trevlora
 export TOKEN_SECRET=$(openssl rand -hex 32)
 NODE_ENV=production pnpm --filter @trevlora/api build && pnpm --filter @trevlora/api start
