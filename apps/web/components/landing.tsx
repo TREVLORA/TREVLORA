@@ -98,19 +98,55 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
   );
 }
 
-const roles: { role: string; can: string[]; cannot: string }[] = [
+type Tone = { chip: string; bar: string; check: string };
+const tones: Record<string, Tone> = {
+  sky: { chip: "bg-sky-50 text-sky-700", bar: "bg-sky-500", check: "text-sky-600" },
+  emerald: { chip: "bg-emerald-50 text-emerald-700", bar: "bg-emerald-500", check: "text-emerald-600" },
+  violet: { chip: "bg-violet-50 text-violet-700", bar: "bg-violet-500", check: "text-violet-600" },
+};
+
+const iconProps = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.8, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+const icons = {
+  client: (
+    <svg {...iconProps}>
+      <path d="M3 7a2 2 0 0 1 2-2h13a1 1 0 0 1 1 1v2" />
+      <path d="M3 7v11a2 2 0 0 0 2 2h14a1 1 0 0 0 1-1v-9a1 1 0 0 0-1-1H5a2 2 0 0 1-2-2Z" />
+      <circle cx="16.5" cy="14.5" r="1" />
+    </svg>
+  ),
+  freelancer: (
+    <svg {...iconProps}>
+      <rect x="3" y="7" width="18" height="13" rx="2" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18" />
+    </svg>
+  ),
+  arbiter: (
+    <svg {...iconProps}>
+      <path d="M12 4v16M7 20h10M5 7h14" />
+      <path d="m5 7-3 7a3 3 0 0 0 6 0L5 7Zm14 0-3 7a3 3 0 0 0 6 0l-3-7Z" />
+    </svg>
+  ),
+};
+
+const roles: { role: string; icon: keyof typeof icons; tone: keyof typeof tones; can: string[]; cannot: string }[] = [
   {
     role: "Client",
+    icon: "client",
+    tone: "sky",
     can: ["Funds the escrow", "Approves or rejects each delivery", "Reclaims work that was never delivered after its deadline", "Raises a dispute, or concedes one (pays in full)"],
     cannot: "Cannot take funds back once the freelancer has submitted work.",
   },
   {
     role: "Freelancer",
+    icon: "freelancer",
+    tone: "emerald",
     can: ["Submits each milestone", "Claims payment if the client stays silent past the review period", "Raises a dispute, or concedes one (refunds in full)", "Withdraws from the job, refunding unpaid milestones"],
     cannot: "Cannot pay themselves without the client's approval or an expired review period.",
   },
   {
     role: "Arbiter (optional)",
+    icon: "arbiter",
+    tone: "violet",
     can: ["Splits a disputed milestone between the two sides"],
     cannot: "Can never send funds to anyone except the client or the freelancer.",
   },
@@ -128,18 +164,31 @@ export function RolesSection() {
       <div className="mt-8 grid gap-6 md:grid-cols-3">
         {roles.map((r, i) => (
           <Reveal key={r.role} className="h-full" delay={i * 120}>
-          <Card className="flex h-full flex-col p-6 shadow-none">
-            <h3 className="text-base font-semibold">{r.role}</h3>
-            <ul className="mt-4 flex-1 space-y-2.5 text-sm text-slate-600">
-              {r.can.map((c) => (
-                <li key={c} className="flex gap-2">
-                  <span aria-hidden="true" className="text-emerald-600">✓</span>
-                  <span>{c}</span>
-                </li>
-              ))}
-            </ul>
-            <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">{r.cannot}</p>
-          </Card>
+            <article className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition duration-200 hover:-translate-y-1 hover:shadow-lg">
+              <div aria-hidden="true" className={`h-1 ${tones[r.tone].bar}`} />
+              <div className="flex flex-1 flex-col p-6">
+                <div className="flex items-center gap-3">
+                  <span className={`grid size-10 place-items-center rounded-xl ${tones[r.tone].chip}`}>{icons[r.icon]}</span>
+                  <h3 className="text-lg font-semibold tracking-tight">{r.role}</h3>
+                </div>
+                <ul className="mt-5 flex-1 space-y-3 text-sm text-slate-700">
+                  {r.can.map((c) => (
+                    <li key={c} className="flex gap-2.5">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={`mt-0.5 shrink-0 ${tones[r.tone].check}`}>
+                        <path d="m5 12 5 5 9-10" />
+                      </svg>
+                      <span>{c}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <p className="flex gap-2.5 border-t border-slate-100 bg-slate-50 px-6 py-4 text-xs leading-relaxed text-slate-600">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true" className="mt-0.5 shrink-0 text-rose-500">
+                  <path d="M6 6l12 12M18 6 6 18" />
+                </svg>
+                <span>{r.cannot}</span>
+              </p>
+            </article>
           </Reveal>
         ))}
       </div>
