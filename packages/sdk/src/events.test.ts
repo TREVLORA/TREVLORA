@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from "vitest";
+import { nativeToScVal, type rpc } from "@stellar/stellar-sdk";
+import { fetchEscrowEvents } from "./events.js";
+
+const sym = (s: string) => nativeToScVal(s, { type: "symbol" });
+
+/** Event data as the contract emits it: symbol keys, u32 milestone, i128 amounts. */
+const body = (data: { milestone?: number; amount?: bigint }) =>
+  nativeToScVal(data, { type: { milestone: ["symbol", "u32"], amount: ["symbol", "i128"] } });
+
+function raw(type: string, ledger: number, data: { milestone?: number; amount?: bigint } = {}, extra: object = {}) {
+  return {
+    topic: [sym(type), nativeToScVal(1n, { type: "u64" })],
+    value: body(data),
+    ledger,
+    ledgerClosedAt: "2027-01-10T12:00:00Z",
+    txHash: `tx${ledger}`,
+    id: `id${ledger}`,
+    ...extra,
+  };
+}
+
+/** Cursors are "<toid>-<index>", with the ledger in the toid's high 32 bits. */
+const cursorAt = (ledger: number) => `${BigInt(ledger) << 32n}-0`;
+
+function fakeServer(pages: object[], health = { oldestLedger: 100, latestLedger: 1000 }) {
+  const getEvents = vi.fn(async () => pages.shift());
+  const server = { getHealth: async () => health, getEvents } as unknown as rpc.Server;
+  return { server, getEvents };
+}
+
+describe("fetchEscrowEvents", () => {
+  it("decodes event types, ids and data", async () => {
+    const { server } = fakeServer([
+      { events: [raw("milestone_released", 500, { milestone: 1, amount: 2000n })], cursor: cursorAt(1000), latestLedger: 1000 },
+    ]);
+    const [e] = await fetchEscrowEvents(server, "CONTRACT", 1n);
+    expect(e.type).toBe("milestone_released");
+    expect(e.escrowId).toBe(1n);
+    expect(e.data).toEqual({ milestone: 1, amount: 2000n });
+    expect(e.ledger).toBe(500);
+    expect(e.txHash).toBe("tx500");
+    expect(e.at).toEqual(new Date("2027-01-10T12:00:00Z"));
+  });
+});
