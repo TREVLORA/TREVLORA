@@ -1,5 +1,7 @@
 # Glossary
 
+**Admin**: the account that manages the token allowlist. It cannot move escrow funds.
+
 **Arbiter**: optional third party chosen at creation who can split a disputed milestone.
 
 **Auto-approval**: the freelancer claiming payment for a submitted milestone after the client's review period passes without a response.
@@ -16,13 +18,19 @@
 
 **Milestone**: one deliverable with its own amount and optional deadline, up to 20 per escrow.
 
+**Concede**: ending a dispute by giving the other side everything in dispute. The client pays in full, or the freelancer refunds in full.
+
 **Review period**: seconds the client has to respond to a submission before auto-approval becomes possible. Set at creation, 0 means off, maximum 90 days.
 
 **SEP-10**: the Stellar standard for proving you control an account. The document service uses it for sign-in.
 
+**Stroop**: the smallest unit of a Stellar asset. Amounts on the contract are integers in this unit (7 decimals).
+
 **Soroban**: Stellar's smart contract platform.
 
 **Submission**: a 32-byte SHA-256 fingerprint of the delivery, recorded on-chain when the freelancer submits a milestone.
+
+**TTL (time to live)**: how long Soroban keeps a storage entry before it expires. The contract extends it on every read and write.
 
 **Terms hash**: the SHA-256 fingerprint of the agreement text, recorded on-chain at creation.
 
