@@ -129,3 +129,16 @@ html[data-theme="dark"] {
 .reveal[data-in] .step-line {
   background-color: var(--color-emerald-600);
 }
+
+/* FAQ: the answer slides down and fades in when a question is opened. */
+@media (prefers-reduced-motion: no-preference) {
+  details[open] > .faq-answer {
+    animation: faq-open 300ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  @keyframes faq-open {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}

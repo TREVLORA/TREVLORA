@@ -189,13 +189,13 @@ export function FaqSection() {
       </h2>
       <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
         {faqs.map(([q, a], i) => (
-          <Reveal as="div" key={q} delay={Math.min(i, 2) * 80} threshold={0.5}>
+          <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
           <details className="group px-4 py-3">
             <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
               {q}
               <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-45">+</span>
             </summary>
-            <p className="mt-2 text-sm text-slate-600">{a}</p>
+            <p className="faq-answer mt-2 text-sm text-slate-600">{a}</p>
           </details>
           </Reveal>
         ))}
