@@ -1,4 +1,7 @@
-# Local PostgreSQL for the document service (apps/api).
+# Run the whole stack locally:  docker compose up --build
+#   web  http://localhost:3000
+#   api  http://localhost:8787
+# Use `docker compose up db` to start only PostgreSQL for local development.
 services:
   db:
     image: postgres:17
@@ -10,5 +13,37 @@ services:
       - "5432:5432"
     volumes:
       - trevlora-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trevlora"]
+      interval: 3s
+      retries: 20
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgres://trevlora:trevlora@db:5432/trevlora
+      # Local only. Use a long random secret anywhere else.
+      TOKEN_SECRET: local-development-secret-change-me
+      ALLOWED_ORIGINS: http://localhost:3000
+      HOME_DOMAIN: localhost
+    ports:
+      - "8787:8787"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        NEXT_PUBLIC_TREVLORA_API_URL: http://localhost:8787
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
 volumes:
   trevlora-db:
