@@ -1112,3 +1112,15 @@ fn assert_assert_invariant_after_refund(s: &Setup, id: u64) {
     assert_invariant(s, id);
     assert_eq!(s.escrow.get_escrow(&id).refunded_amount, 100);
 }
+
+#[test]
+fn milestone_without_deadline_cannot_be_reclaimed() {
+    let s = setup();
+    let id = create_500(&s); // milestone 1 has no deadline
+    s.escrow.fund_escrow(&id);
+    at(&s, 1_000_000_000);
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &1),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+}
