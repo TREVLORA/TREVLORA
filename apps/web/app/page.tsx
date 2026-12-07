@@ -6,6 +6,7 @@ import { useWallet } from "@/lib/wallet";
 import { tokenSymbol } from "@/lib/config";
 import { hasDispute, pendingActions } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
+import { RecentEscrows } from "@/components/landing";
 import { Button, ButtonLink, Card, Spinner, cx } from "@/components/ui";
 import { errorText, useToast } from "@/components/toast";
 
@@ -74,6 +75,8 @@ function Landing() {
           </Card>
         ))}
       </section>
+
+      <RecentEscrows />
     </div>
   );
 }
