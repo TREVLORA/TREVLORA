@@ -14,6 +14,8 @@ export type TrevloraErrorCode =
   | "InvalidResolution"
   | "InvalidDeadline"
   | "InvalidReviewPeriod"
+  | "AutoApprovalDisabled"
+  | "ReviewPeriodNotElapsed"
   | "TransactionFailed";
 
 /** An error returned by the escrow contract, or a failed transaction. */
@@ -44,5 +46,7 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   InvalidResolution: "That dispute resolution is not allowed for your role.",
   InvalidDeadline: "Deadlines must be in the future.",
   InvalidReviewPeriod: "The review period can be at most 90 days.",
+  AutoApprovalDisabled: "This escrow has no review period, so payment can only be approved by the client.",
+  ReviewPeriodNotElapsed: "The client's review period hasn't ended yet.",
   TransactionFailed: "The transaction failed.",
 };

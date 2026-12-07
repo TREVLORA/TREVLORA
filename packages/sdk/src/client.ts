@@ -179,6 +179,16 @@ export class Trevlora {
       .then((tx) => this.send(tx));
   }
 
+  /**
+   * Freelancer: claim payment for a submitted milestone once the client's review
+   * period has ended without a response. Only works if the escrow has a review period.
+   */
+  async claimAutoApproval(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .claim_auto_approval({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
   async claimRefund(escrowId: bigint | number, milestone: number) {
     return this.contract
       .claim_refund({ escrow_id: BigInt(escrowId), milestone })

@@ -6,6 +6,7 @@ export type EscrowEventType =
   | "escrow_funded"
   | "milestone_submitted"
   | "submission_rejected"
+  | "milestone_auto_approved"
   | "milestone_released"
   | "milestone_refunded"
   | "dispute_raised"
