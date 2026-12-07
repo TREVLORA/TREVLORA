@@ -26,6 +26,7 @@ pnpm -r test
 | Contract | `cargo fmt --all -- --check`, `cargo clippy -p trevlora-escrow --all-targets -- -D warnings`, `cargo test -p trevlora-escrow` |
 | SDK, UI, CLI | `pnpm --filter @trevlora/<pkg> typecheck` and `test` (build the SDK first: `pnpm --filter @trevlora/sdk build`) |
 | Web app | `pnpm --filter @trevlora/web lint`, `typecheck`, `test`, `build` |
+| Browser tests | `pnpm --filter @trevlora/web exec playwright install chromium` once, then `pnpm --filter @trevlora/web e2e` (no blockchain needed). The wallet-to-payment journey runs on Testnet with `pnpm --filter @trevlora/web e2e:journey` and needs the API running |
 | Document service | `pnpm --filter @trevlora/api typecheck` and `test` |
 | Docker | `docker compose up --build` starts the whole stack |
 

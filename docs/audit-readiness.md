@@ -31,7 +31,7 @@ Out of scope for the contract review: the web app and the SDK, which hold no key
 
 - No test advances ledgers far enough to expire storage, so TTL behavior is reasoned about, not proven.
 - No formal verification or fuzzing beyond the randomized invariant test.
-- The wallet-to-payment browser journey is not covered by automated end-to-end tests (see the roadmap).
+- Browser end-to-end tests cover create, fund, deliver, approve, a stranger's view and a dispute (`apps/web/e2e`). They do not cover claiming payment after a review period, which takes at least three days live. The contract tests cover that with a controlled clock.
 
 ## How to run what exists
 
