@@ -15,7 +15,7 @@
  */
 import { Asset, Keypair } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
-import { Trevlora, TrevloraDocs, TESTNET } from "@trevlora/sdk";
+import { Trevlora, TrevloraDocs, TESTNET, sha256 } from "@trevlora/sdk";
 
 const contractId = process.env.TREVLORA_CONTRACT_ID;
 if (!contractId) throw new Error("Set TREVLORA_CONTRACT_ID (see scripts/deploy-testnet.sh)");
@@ -77,7 +77,7 @@ for (const m of escrow.milestones) {
   const sub = await freelancer.submitMilestone(id, m.index, link);
   await freelancerDocs?.uploadDelivery(id, m.index, link);
   console.log(`submitted #${m.index} ${m.title.padEnd(22)} ${sub.explorerUrl}`);
-  const ok = await client.approveMilestone(id, m.index);
+  const ok = await client.approveMilestone(id, m.index, (await sha256(link)).toString("hex")); // the delivery the client reviewed
   console.log(`released  ${m.amount.padStart(3)}                 ${ok.explorerUrl}`);
 }
 

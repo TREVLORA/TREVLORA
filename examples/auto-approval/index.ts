@@ -45,7 +45,7 @@ const at = autoApprovalAt(escrow, 0)!;
 console.log(`payment becomes claimable at ${at.toISOString()}`);
 
 try {
-  await freelancer.sdk.claimAutoApproval(id, 0);
+  await freelancer.sdk.claimAutoApproval(id, 0, escrow.milestones[0]!.submission!);
   throw new Error("early claim unexpectedly succeeded");
 } catch (e) {
   if (!(e instanceof TrevloraError) || e.code !== "ReviewPeriodNotElapsed") throw e;
@@ -56,7 +56,7 @@ const waitMs = Math.max(0, at.getTime() - Date.now()) + 8000; // ledger time lag
 console.log(`waiting ${Math.ceil(waitMs / 1000)}s...`);
 await new Promise((r) => setTimeout(r, waitMs));
 
-const claimed = await freelancer.sdk.claimAutoApproval(id, 0);
+const claimed = await freelancer.sdk.claimAutoApproval(id, 0, escrow.milestones[0]!.submission!);
 console.log(`claimed without the client: ${claimed.explorerUrl}`);
 
 const final = await freelancer.sdk.getEscrow(id);
