@@ -322,7 +322,7 @@ export function FaqSection() {
       <div className="mt-8 space-y-3">
         {faqs.map(([q, a], i) => (
           <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
-            <details className="group rounded-2xl border border-slate-200 bg-white transition-colors duration-200 open:border-emerald-300 open:bg-emerald-50/40 hover:border-slate-300 open:hover:border-emerald-300">
+            <details name="faq" className="group rounded-2xl border border-slate-200 bg-white transition-colors duration-200 open:border-emerald-300 open:bg-emerald-50/40 hover:border-slate-300 open:hover:border-emerald-300">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 [&::-webkit-details-marker]:hidden">
                 {q}
                 <span
