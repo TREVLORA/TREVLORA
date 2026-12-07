@@ -37,5 +37,27 @@
     "react-dom": "^19",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TREVLORA/TREVLORA.git",
+    "directory": "packages/ui"
+  },
+  "homepage": "https://github.com/TREVLORA/TREVLORA#readme",
+  "bugs": {
+    "url": "https://github.com/TREVLORA/TREVLORA/issues"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "escrow",
+    "react",
+    "components"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
