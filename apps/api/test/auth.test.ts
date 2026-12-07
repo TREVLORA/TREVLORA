@@ -19,3 +19,13 @@ describe("session tokens", () => {
     expect(readToken(c, issueToken(c, ACCOUNT, NOW), NOW + 1000)).toBe(ACCOUNT);
   });
 });
+
+describe("token expiry", () => {
+  it("is exclusive at the expiry second", () => {
+    const c = cfg({ tokenTtl: 60 });
+    const token = issueToken(c, ACCOUNT, NOW);
+    expect(readToken(c, token, NOW + 59_999)).toBe(ACCOUNT);
+    expect(readToken(c, token, NOW + 60_000)).toBeNull();
+    expect(readToken(c, token, NOW + 3_600_000)).toBeNull();
+  });
+});
