@@ -125,3 +125,37 @@ export function RolesSection() {
     </section>
   );
 }
+
+/** The review period, which is the answer to "what if my client disappears?". */
+export function SilentClientSection() {
+  const steps = [
+    ["Delivered", "The freelancer submits a milestone. The review clock starts."],
+    ["Client reviews", "Within the review period the client can approve, ask for changes or dispute."],
+    ["Silence", "If none of that happens, the freelancer can claim payment on their own."],
+  ];
+  return (
+    <section aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+      <h2 id="silent-heading" className="text-xl font-semibold tracking-tight">
+        What if the client goes quiet?
+      </h2>
+      <p className="mt-2 max-w-2xl text-sm text-slate-600">
+        Clients choose a review period when they create the escrow, from 3 to 30 days or off, and the freelancer sees it before any work starts. It protects
+        freelancers from being stuck, and clients keep the final say until it ends.
+      </p>
+      <ol className="mt-5 grid gap-4 sm:grid-cols-3">
+        {steps.map(([title, body], i) => (
+          <li key={title} className="flex gap-3">
+            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700">{i + 1}</span>
+            <div>
+              <p className="text-sm font-medium">{title}</p>
+              <p className="mt-0.5 text-sm text-slate-600">{body}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <p className="mt-5 text-xs text-slate-500">
+        A dispute freezes the milestone, and resubmitting restarts the clock. With the review period off, payment always needs the client.
+      </p>
+    </section>
+  );
+}
