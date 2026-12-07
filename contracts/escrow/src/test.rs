@@ -634,3 +634,44 @@ fn accounting_invariant_random_sequences() {
         }
     }
 }
+
+/// Indexers rely on `escrow_completed` being the last event of the final
+/// settlement, after the milestone's own payout event.
+#[test]
+fn completion_event_comes_last() {
+    use crate::events::{EscrowCompleted, MilestoneReleased};
+    use soroban_sdk::{testutils::Events as _, Event as _};
+
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &vec![e, ms(e, "only", 100, 0)],
+    );
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    s.escrow.approve_milestone(&id, &0);
+
+    let ours = e.events().all().filter_by_contract(&s.escrow.address);
+    let events = ours.events();
+    let n = events.len();
+    assert!(n >= 2);
+    let addr = &s.escrow.address;
+    assert_eq!(
+        events[n - 2],
+        MilestoneReleased {
+            escrow_id: id,
+            milestone: 0,
+            amount: 100
+        }
+        .to_xdr(e, addr)
+    );
+    assert_eq!(
+        events[n - 1],
+        EscrowCompleted { escrow_id: id }.to_xdr(e, addr)
+    );
+}

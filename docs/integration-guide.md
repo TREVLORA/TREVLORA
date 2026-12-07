@@ -63,6 +63,13 @@ const mine = await trevlora.listEscrows({ party: publicKey });
 
 `listEscrows` reads every escrow over RPC. That's fine for small deployments. At scale, index the contract events (see [smart-contracts.md](smart-contracts.md#events)).
 
+```ts
+const history = await trevlora.getEvents(id);
+// [{ type: "escrow_created", data: {...}, txHash, at }, { type: "escrow_funded", ... }, ...]
+```
+
+`getEvents` reads contract events from Stellar RPC, which keeps about 7 days of history. The final settlement's `escrow_completed` event always comes after that milestone's payout event.
+
 ## Handling errors
 
 ```ts

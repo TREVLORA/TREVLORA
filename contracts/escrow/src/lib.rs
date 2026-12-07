@@ -257,8 +257,6 @@ impl TrevloraEscrow {
         escrow.milestones.set(milestone, m);
         let freelancer = escrow.freelancer.clone();
         pay(&env, &mut escrow, &freelancer, amount, true)?;
-        finish_if_done(&env, &mut escrow);
-        save_escrow(&env, &escrow);
 
         MilestoneReleased {
             escrow_id,
@@ -266,6 +264,8 @@ impl TrevloraEscrow {
             amount,
         }
         .publish(&env);
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
         Ok(())
     }
 
@@ -287,8 +287,6 @@ impl TrevloraEscrow {
         escrow.milestones.set(milestone, m);
         let client = escrow.client.clone();
         pay(&env, &mut escrow, &client, amount, false)?;
-        finish_if_done(&env, &mut escrow);
-        save_escrow(&env, &escrow);
 
         MilestoneRefunded {
             escrow_id,
@@ -296,6 +294,8 @@ impl TrevloraEscrow {
             amount,
         }
         .publish(&env);
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
         Ok(())
     }
 
@@ -375,8 +375,6 @@ impl TrevloraEscrow {
         let (client, freelancer) = (escrow.client.clone(), escrow.freelancer.clone());
         pay(&env, &mut escrow, &freelancer, to_freelancer, true)?;
         pay(&env, &mut escrow, &client, to_client, false)?;
-        finish_if_done(&env, &mut escrow);
-        save_escrow(&env, &escrow);
 
         DisputeResolved {
             escrow_id,
@@ -386,6 +384,8 @@ impl TrevloraEscrow {
             to_client,
         }
         .publish(&env);
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
         Ok(())
     }
 
@@ -505,6 +505,8 @@ fn pay(
     Ok(())
 }
 
+/// Mark the escrow completed once every milestone is settled. Called after the
+/// milestone's own event so `escrow_completed` is always the last event.
 fn finish_if_done(env: &Env, escrow: &mut Escrow) {
     if escrow.milestones.iter().all(|m| m.status.is_terminal()) {
         escrow.status = EscrowStatus::Completed;

@@ -10,6 +10,8 @@ import {
 import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
+import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
+import { rpc } from "@stellar/stellar-sdk";
 import { ERROR_MESSAGES, TrevloraError, type TrevloraErrorCode } from "./errors.js";
 
 export type EscrowStatusName = keyof typeof EscrowStatus;
@@ -100,6 +102,8 @@ export interface TxResult<T = void> {
 export class Trevlora {
   readonly network: NetworkConfig;
   readonly contract: EscrowContract;
+  readonly contractId: string;
+  readonly rpc: rpc.Server;
   private readonly decimals: number;
   private readonly publicKey?: string;
 
@@ -107,6 +111,8 @@ export class Trevlora {
     this.network = opts.network ?? TESTNET;
     this.decimals = opts.decimals ?? STELLAR_DECIMALS;
     this.publicKey = opts.publicKey;
+    this.contractId = opts.contractId;
+    this.rpc = new rpc.Server(this.network.rpcUrl, { allowHttp: opts.allowHttp });
     this.contract = new EscrowContract({
       contractId: opts.contractId,
       rpcUrl: this.network.rpcUrl,
@@ -224,6 +230,19 @@ export class Trevlora {
       if (opts.limit && out.length >= opts.limit) return out.slice(0, opts.limit);
     }
     return out;
+  }
+
+  /** On-chain history of an escrow, oldest first (limited by RPC retention). */
+  async getEvents(escrowId: bigint | number, createdAt?: Date): Promise<EscrowEvent[]> {
+    const since = createdAt ?? (await this.getEscrow(escrowId)).createdAt;
+    return fetchEscrowEvents(this.rpc, this.contractId, BigInt(escrowId), {
+      since: Math.floor(since.getTime() / 1000),
+    });
+  }
+
+  /** Convert raw base units (e.g. from event data) to a decimal string. */
+  format(units: bigint): string {
+    return fromBaseUnits(units, this.decimals);
   }
 
   async isTokenAllowed(token: string): Promise<boolean> {
