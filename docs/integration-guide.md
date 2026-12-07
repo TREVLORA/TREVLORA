@@ -41,16 +41,35 @@ Each write simulates first and throws a `TrevloraError` with a `code` (such as `
 
 | Method | Role |
 |---|---|
-| `createEscrow({ freelancer, token, terms, milestones, arbiter? })` → id | client |
+| `createEscrow({ freelancer, token, terms, milestones, arbiter?, reviewPeriod? })` → id | client |
 | `fundEscrow(id)` | client |
 | `submitMilestone(id, index, delivery)` | freelancer |
 | `approveMilestone(id, index)` / `rejectSubmission(id, index)` | client |
+| `claimAutoApproval(id, index)` | freelancer, after the review period |
 | `claimRefund(id, index)` | client |
 | `raiseDispute(id, index)` | either |
 | `resolveDispute(id, index, toFreelancer)` | client / freelancer / arbiter |
 | `cancelEscrow(id)` | see contract rules |
 
 `terms` and `delivery` take text, bytes, or a 32-byte hex hash. Only the SHA-256 hash is stored on-chain, so keep the originals somewhere your users can reach.
+
+## Review period and auto-approval
+
+Pass `reviewPeriod` (seconds, up to 90 days) to `createEscrow` and a silent client can no longer block payment: once the period has passed after a submission, the freelancer can call `claimAutoApproval`.
+
+```ts
+import { autoApprovalAt, canClaimAutoApproval } from "@trevlora/sdk";
+
+await trevlora.createEscrow({ /* ... */, reviewPeriod: 14 * 24 * 60 * 60 });
+
+const escrow = await trevlora.getEscrow(id);
+autoApprovalAt(escrow, 0);                 // Date the freelancer may claim, or null
+if (canClaimAutoApproval(escrow, 0)) {     // true once the period has ended
+  await trevlora.claimAutoApproval(id, 0); // freelancer signs; the client does not need to
+}
+```
+
+A rejection or resubmission restarts the clock, a dispute freezes the milestone, and without a `reviewPeriod` payment always needs the client. See the [FAQ](faq.md) and [contract reference](smart-contracts.md#review-period-and-auto-approval).
 
 ## Reads
 
