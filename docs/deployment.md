@@ -49,7 +49,7 @@ On the API service, set `ALLOWED_ORIGINS` to the web app's URL (for example `htt
 - **Free tiers.** Free web services often sleep when idle (the first request is slow), and free databases may be limited or expire. Check your host's current terms before relying on them, and use a paid database for anything you care about.
 - **Backups.** The document service holds the only copy of the agreement text and delivery links. Back up its database. If it's lost, escrow state and funds are safe on-chain, but parties can't read the text again until it's re-uploaded.
 - **Mainnet.** Don't. The contract hasn't been independently audited. See [security.md](security.md).
-- **Rate limiting.** The API has none. Put it behind a gateway that does.
+- **Rate limiting.** The API limits sign-in per IP and uploads per wallet, tunable with `AUTH_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` and `RATE_LIMIT_WINDOW`. The counters are in memory, per process, so for several instances or stricter limits add a gateway too. Behind a proxy, set `TRUST_PROXY=true` so limits apply to the real client IP.
 
 ## Running everything with Docker
 

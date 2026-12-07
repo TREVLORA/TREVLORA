@@ -66,5 +66,5 @@ NODE_ENV=production pnpm --filter @trevlora/api build && pnpm --filter @trevlora
 ## Limitations
 
 - **Not end-to-end encrypted.** Whoever runs the service can read stored documents (they cannot alter them undetected). Don't put secrets in terms or deliveries, share them by link instead.
-- **No rate limiting.** Put it behind a proxy or gateway that provides it.
+- **Basic, in-memory rate limiting only.** Sign-in is limited per IP and uploads per wallet (see the `*_RATE_LIMIT` settings above). The counters live in one process's memory, so with several instances, or if you need shared or stricter limits, also use a proxy or gateway. Set `TRUST_PROXY=true` only behind a proxy you control, so the client IP comes from `X-Forwarded-For`.
 - **Escrow data is read live from Stellar RPC** on every request. Add caching if traffic grows.
