@@ -12,7 +12,9 @@
       "import": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
@@ -25,5 +27,28 @@
   "devDependencies": {
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/TREVLORA/TREVLORA.git",
+    "directory": "packages/sdk"
+  },
+  "homepage": "https://github.com/TREVLORA/TREVLORA#readme",
+  "bugs": {
+    "url": "https://github.com/TREVLORA/TREVLORA/issues"
+  },
+  "keywords": [
+    "stellar",
+    "soroban",
+    "escrow",
+    "milestone",
+    "payments",
+    "usdc"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
