@@ -77,4 +77,10 @@ describe("fetchEscrowEvents", () => {
     await fetchEscrowEvents(server, "CONTRACT", 1n, { maxPages: 3 });
     expect(getEvents).toHaveBeenCalledTimes(4); // the first request plus three more
   });
+
+  it("starts at the oldest retained ledger by default", async () => {
+    const { server, getEvents } = fakeServer([{ events: [], cursor: cursorAt(1000), latestLedger: 1000 }]);
+    await fetchEscrowEvents(server, "CONTRACT", 1n);
+    expect(getEvents.mock.calls[0][0]).toMatchObject({ startLedger: 100, limit: 200 });
+  });
 });
