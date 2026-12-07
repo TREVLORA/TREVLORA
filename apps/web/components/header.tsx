@@ -7,6 +7,7 @@ import { useWallet } from "@/lib/wallet";
 import { WalletButton } from "@trevlora/ui";
 import { cx } from "./ui";
 import { Logo } from "./logo";
+import { ThemeToggle } from "./theme-toggle";
 import { useToast, errorText } from "./toast";
 
 const nav = [
@@ -58,6 +59,7 @@ export function Header() {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 sm:inline">Testnet</span>
+          <ThemeToggle />
           <WalletButton
             address={address}
             connecting={connecting}
