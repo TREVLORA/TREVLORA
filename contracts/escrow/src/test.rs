@@ -1058,3 +1058,15 @@ fn cannot_submit_before_funding() {
         MilestoneStatus::Pending
     );
 }
+
+#[test]
+fn escrow_ids_are_sequential() {
+    let s = setup();
+    assert_eq!(s.escrow.escrow_count(), 0);
+    let a = create_500(&s);
+    let b = create_500(&s);
+    let c = create_500(&s);
+    assert_eq!((a, b, c), (1, 2, 3));
+    assert_eq!(s.escrow.escrow_count(), 3);
+    assert_eq!(s.escrow.get_escrow(&b).id, 2);
+}
