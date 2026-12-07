@@ -4,6 +4,11 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 
 ## Unreleased
 
+### Security
+- Web: documents are now verified against the hash read from the contract, not one supplied by the document service.
+- API: request bodies are capped before being read, the last `X-Forwarded-For` entry is used behind a trusted proxy, and malformed numeric settings stop startup instead of disabling rate limits.
+- Docs: [self-review](docs/self-review.md) of the contract and document handling (not an audit), with ten findings.
+
 ### Added
 - Project health files: `NOTICE`, `SUPPORT.md`, a docs index, an expanded code of conduct and a fuller security policy (response targets, scope, safe harbour).
 - Docs: worked `curl` example in the API reference, more FAQ answers and glossary terms.
