@@ -46,6 +46,12 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS origins |
 | `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract |
 | `TOKEN_TTL` | `3600` | Session length in seconds |
+| `AUTH_RATE_LIMIT` | `30` | Sign-in requests per IP per window (`0` = off) |
+| `UPLOAD_RATE_LIMIT` | `20` | Document uploads per wallet per window (`0` = off) |
+| `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
+| `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy that sets it, or callers can spoof it |
+
+Limits are kept in memory, so with several instances each enforces its own count. Over the limit, the API answers `429` with a `Retry-After` header.
 | `PORT` | `8787` | |
 
 Production start (see also [docs/deployment.md](../../docs/deployment.md), including a one-click Render blueprint):
