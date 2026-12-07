@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import { sha256, type EscrowView } from "@trevlora/sdk";
-import { createApp, MAX_DELIVERY_BYTES } from "../src/app.js";
+import { createApp, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES } from "../src/app.js";
 import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
 import { openDb, type Db } from "../src/db.js";
 import type { ChainReader } from "../src/chain.js";
@@ -295,5 +295,26 @@ describe("fallbacks", () => {
     const res = await app.request("/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
+  });
+});
+
+describe("upload limits", () => {
+  it("rejects terms over the size limit", async () => {
+    const c = await login(client);
+    expect((await call("/escrows/1/terms", c, "PUT", { content: "x".repeat(MAX_TERMS_BYTES + 1) })).status).toBe(413);
+  });
+
+  it("measures size in bytes, not characters", async () => {
+    const c = await login(client);
+    // 'é' is two bytes, so this is about 1.5x the limit in bytes but under it in characters.
+    const content = "é".repeat(Math.floor(MAX_TERMS_BYTES * 0.75));
+    expect(content.length).toBeLessThan(MAX_TERMS_BYTES);
+    expect((await call("/escrows/1/terms", c, "PUT", { content })).status).toBe(413);
+  });
+
+  it("accepts content exactly at the limit as far as size goes", async () => {
+    const c = await login(client);
+    const res = await call("/escrows/1/terms", c, "PUT", { content: "x".repeat(MAX_TERMS_BYTES) });
+    expect(res.status).toBe(422); // too big would be 413; this only fails the on-chain hash check
   });
 });
