@@ -114,3 +114,24 @@ describe("--json", () => {
     expect(JSON.parse(await run(["events", "7", "--json"], reader()))).toEqual([]);
   });
 });
+
+describe("hash", () => {
+  it("fingerprints text the same way the contract inputs are hashed", async () => {
+    expect(await run(["hash", "abc"], reader())).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+  });
+  it("fingerprints a file with @path", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "trevlora-cli-"));
+    const file = join(dir, "terms.txt");
+    await writeFile(file, "abc");
+    expect(await run(["hash", `@${file}`], reader())).toBe(await run(["hash", "abc"], reader()));
+  });
+  it("outputs JSON when asked", async () => {
+    expect(JSON.parse(await run(["hash", "", "--json"], reader()))).toBeDefined();
+  });
+  it("needs something to hash", async () => {
+    await expect(run(["hash"], reader())).rejects.toThrow(UsageError);
+  });
+  it("reports a missing file", async () => {
+    await expect(run(["hash", "@/definitely/not/here.txt"], reader())).rejects.toThrow(/ENOENT/);
+  });
+});
