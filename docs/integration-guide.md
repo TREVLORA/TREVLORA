@@ -121,3 +121,11 @@ try {
   if (e instanceof TrevloraError) showToast(e.message); // human-readable; e.code for logic
 }
 ```
+
+## Related tools
+
+- **[`@trevlora/ui`](../packages/ui/README.md)**: React status badges, a wallet button and a milestone list that take the SDK's types.
+- **[`@trevlora/cli`](../packages/cli/README.md)**: read-only `trevlora get | list | events | hash` for debugging from a terminal.
+- **[Contract events](events.md)** and **[state machine](state-machine.md)**: what to index and which transitions are legal.
+- **[Document service API](api-reference.md)**: the HTTP interface behind `TrevloraDocs`.
+
