@@ -101,3 +101,16 @@ describe("events", () => {
     expect(await run(["events", "7"], reader())).toMatch(/retention window/);
   });
 });
+
+describe("--json", () => {
+  it("prints parseable JSON, with bigints as strings", async () => {
+    const out = JSON.parse(await run(["get", "7", "--json"], reader()));
+    expect(out.id).toBe("7");
+    expect(out.status).toBe("Funded");
+    expect(out.milestones).toHaveLength(2);
+  });
+  it("works for list and events too", async () => {
+    expect(JSON.parse(await run(["list", "--json"], reader()))).toHaveLength(2);
+    expect(JSON.parse(await run(["events", "7", "--json"], reader()))).toEqual([]);
+  });
+});
