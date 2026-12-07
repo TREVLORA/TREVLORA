@@ -57,3 +57,9 @@
 .tv-milestone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .tv-milestone-title { font-weight: 500; margin-right: auto; }
 .tv-milestone-meta { color: var(--tv-muted); font-size: 0.8125rem; }
+
+.tv-funds { display: flex; height: 0.5rem; overflow: hidden; border-radius: 9999px; background: #f1f5f9; }
+.tv-funds > span { display: block; height: 100%; }
+.tv-funds-paid { background: #10b981; }
+.tv-funds-refunded { background: #a78bfa; }
+.tv-funds-locked { background: #7dd3fc; }
