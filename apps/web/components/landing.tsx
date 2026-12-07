@@ -317,22 +317,9 @@ const faqs: [string, string][] = [
 
 export function FaqSection() {
   return (
-    <section aria-labelledby="faq-heading" className="grid gap-10 lg:grid-cols-[18rem_1fr] lg:gap-16">
-      <div className="lg:sticky lg:top-24 lg:self-start">
-        <SectionTitle id="faq-heading">Questions</SectionTitle>
-        <p className="mt-4 text-sm leading-relaxed text-slate-600">
-          More in the{" "}
-          <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/faq.md">
-            full FAQ
-          </a>{" "}
-          and the{" "}
-          <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/security.md">
-            security model
-          </a>
-          .
-        </p>
-      </div>
-      <div className="space-y-3">
+    <section aria-labelledby="faq-heading">
+      <SectionTitle id="faq-heading">Questions</SectionTitle>
+      <div className="mt-8 space-y-3">
         {faqs.map(([q, a], i) => (
           <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
             <details className="group rounded-2xl border border-slate-200 bg-white transition-colors duration-200 open:border-emerald-300 open:bg-emerald-50/40 hover:border-slate-300 open:hover:border-emerald-300">
@@ -353,6 +340,17 @@ export function FaqSection() {
           </Reveal>
         ))}
       </div>
+      <p className="mt-6 text-sm leading-relaxed text-slate-600">
+        More in the{" "}
+        <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/faq.md">
+          full FAQ
+        </a>{" "}
+        and the{" "}
+        <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/security.md">
+          security model
+        </a>
+        .
+      </p>
     </section>
   );
 }
