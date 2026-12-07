@@ -1,0 +1,98 @@
+import { expect, test } from "@playwright/test";
+import { installFakeWallet, newAccount } from "./fake-wallet";
+
+test.describe("landing page", () => {
+  test("shows the headline and the main actions", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Get paid for the work");
+    await expect(page.getByRole("button", { name: "Connect wallet to start" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Verify an escrow" })).toBeVisible();
+    await expect(page.getByText("Testnet", { exact: true })).toBeVisible();
+  });
+
+  test("lists every how-it-works step and reveals them as you scroll", async ({ page }) => {
+    await page.goto("/");
+    const steps = page.locator("#how-heading ~ ol > li");
+    await expect(steps).toHaveCount(5);
+    await steps.nth(4).scrollIntoViewIfNeeded();
+    await expect(steps.nth(4)).toHaveAttribute("data-in", "");
+  });
+
+  test("shows all content when the visitor prefers reduced motion", async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: "reduce" });
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.locator("#how-heading ~ ol > li").nth(4)).toHaveCSS("opacity", "1");
+    await context.close();
+  });
+
+  test("opens one FAQ question at a time", async ({ page }) => {
+    await page.goto("/");
+    const questions = page.locator("details[name=faq]");
+    await questions.nth(0).locator("summary").click();
+    await expect(questions.nth(0)).toHaveAttribute("open", "");
+    await questions.nth(2).locator("summary").click();
+    await expect(questions.nth(2)).toHaveAttribute("open", "");
+    await expect(questions.nth(0)).not.toHaveAttribute("open", "");
+    await expect(page.locator("details[name=faq][open]")).toHaveCount(1);
+  });
+});
+
+test.describe("accessibility basics", () => {
+  test("the first Tab stop is a skip link that moves focus to the content", async ({ page }) => {
+    await page.goto("/");
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(skip).toBeFocused();
+    await expect(skip).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(page.locator("#main")).toBeFocused();
+  });
+});
+
+test.describe("theme", () => {
+  test.use({ colorScheme: "light" });
+
+  test("the switch toggles the theme and remembers it after a reload", async ({ page }) => {
+    await page.goto("/");
+    const html = page.locator("html");
+    const toggle = page.getByRole("switch", { name: "Dark mode" });
+    await expect(html).toHaveAttribute("data-theme", "light");
+    await expect(toggle).toHaveAttribute("aria-checked", "false");
+
+    await toggle.click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await expect(toggle).toHaveAttribute("aria-checked", "true");
+
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+  });
+});
+
+test.describe("navigation", () => {
+  test("the verify page is public and asks for an escrow id", async ({ page }) => {
+    await page.goto("/verify");
+    await expect(page.getByRole("heading", { name: "Verify an escrow" })).toBeVisible();
+    await expect(page.getByPlaceholder("e.g. 1")).toBeVisible();
+  });
+
+  test("an unknown page shows a friendly 404", async ({ page }) => {
+    await page.goto("/this-page-does-not-exist");
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
+  });
+});
+
+test.describe("wallet", () => {
+  test("a connected wallet shows its short address, and disconnecting signs out", async ({ browser }) => {
+    const kp = newAccount();
+    const context = await browser.newContext();
+    await installFakeWallet(context, kp);
+    const page = await context.newPage();
+    await page.goto("/");
+    const pk = kp.publicKey();
+    await expect(page.locator(".tv-wallet-address")).toHaveText(`${pk.slice(0, 4)}…${pk.slice(-4)}`);
+    await page.getByRole("button", { name: "Disconnect" }).click();
+    await expect(page.getByRole("button", { name: "Connect wallet" }).first()).toBeVisible();
+    await context.close();
+  });
+});
