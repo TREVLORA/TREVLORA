@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/logo.png" alt="Trevlora logo" width="96">
+
 <img src="docs/assets/banner.svg" alt="Trevlora: milestone escrow on Stellar" width="100%">
 
 <br>
