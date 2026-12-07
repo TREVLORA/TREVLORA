@@ -8,6 +8,7 @@ import { tokenSymbol } from "@/lib/config";
 import { Card, Spinner } from "@/components/ui";
 import { EscrowStatusBadge } from "@/components/status";
 import { shortAddress } from "@/components/address";
+import { FundsBar } from "@trevlora/ui";
 import { Reveal } from "@/components/reveal";
 import { CountUp } from "@/components/count-up";
 
@@ -21,7 +22,20 @@ function SectionTitle({ id, children }: { id: string; children: React.ReactNode 
 }
 
 /** The latest escrows on the contract, read live from Stellar. Public data, no wallet needed. */
-export function RecentEscrows({ limit = 4 }: { limit?: number }) {
+/** A small coloured disc derived from an address, so the same party always looks the same. */
+function Avatar({ address }: { address: string }) {
+  let h = 0;
+  for (const c of address) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return (
+    <span
+      aria-hidden="true"
+      className="inline-block size-5 shrink-0 rounded-full ring-2 ring-white"
+      style={{ background: `linear-gradient(135deg, hsl(${h} 70% 55%), hsl(${(h + 50) % 360} 70% 45%))` }}
+    />
+  );
+}
+
+export function RecentEscrows({ limit = 3 }: { limit?: number }) {
   const { trevlora } = useWallet();
   const [escrows, setEscrows] = useState<EscrowView[] | null>(null);
   const [count, setCount] = useState<number | null>(null);
@@ -45,9 +59,13 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
     <section aria-labelledby="recent-heading">
       <Reveal className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <SectionTitle id="recent-heading">
-            Live on Testnet
-          </SectionTitle>
+          <div className="flex items-center gap-3">
+            <SectionTitle id="recent-heading">Live on Testnet</SectionTitle>
+            <span aria-hidden="true" className="relative flex size-2.5">
+              <span className="absolute inline-flex size-full rounded-full bg-emerald-500 opacity-60 motion-safe:animate-ping" />
+              <span className="relative inline-flex size-2.5 rounded-full bg-emerald-500" />
+            </span>
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             {count === null ? (
               "Reading the contract…"
@@ -72,23 +90,33 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
       ) : escrows.length === 0 ? (
         <Card className="mt-4 text-sm text-slate-600">No escrows yet. Be the first to create one.</Card>
       ) : (
-        <ul className="mt-8 grid gap-4">
+        <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {escrows.map((e, i) => (
-            <Reveal as="li" key={e.id.toString()} delay={i * 180} threshold={0.4}>
+            <Reveal as="li" key={e.id.toString()} delay={i * 180} threshold={0.4} className="h-full">
               <Link
                 href={`/escrows/${e.id}`}
-                className="block rounded-xl border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
+                className="group flex h-full flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-medium">Escrow #{e.id.toString()}</span>
+                  <span className="text-sm font-medium text-slate-600">Escrow #{e.id.toString()}</span>
                   <EscrowStatusBadge status={e.status} />
                 </div>
-                <p className="mt-1 text-lg font-semibold tabular-nums">
-                  {e.totalAmount} <span className="text-sm font-medium text-slate-500">{tokenSymbol(e.token)}</span>
+                <p className="mt-4 text-3xl font-semibold tabular-nums tracking-tight">
+                  {e.totalAmount} <span className="text-base font-medium text-slate-500">{tokenSymbol(e.token)}</span>
                 </p>
-                <p className="mt-1 text-xs text-slate-500">
-                  {e.milestones.length} milestone{e.milestones.length === 1 ? "" : "s"} · {shortAddress(e.client)} → {shortAddress(e.freelancer)}
-                </p>
+                <FundsBar escrow={e} thin className="mt-4" symbol={tokenSymbol(e.token)} />
+                <div className="mt-5 flex flex-1 flex-col justify-end gap-2 border-t border-slate-100 pt-4 text-xs text-slate-500">
+                  <span className="font-medium text-slate-600">
+                    {e.milestones.length} milestone{e.milestones.length === 1 ? "" : "s"}
+                  </span>
+                  <span className="flex items-center gap-2 whitespace-nowrap">
+                    <span className="flex -space-x-1.5">
+                      <Avatar address={e.client} />
+                      <Avatar address={e.freelancer} />
+                    </span>
+                    {shortAddress(e.client)} → {shortAddress(e.freelancer)}
+                  </span>
+                </div>
               </Link>
             </Reveal>
           ))}
