@@ -318,3 +318,22 @@ describe("upload limits", () => {
     expect(res.status).toBe(422); // too big would be 413; this only fails the on-chain hash check
   });
 });
+
+describe("malformed upload bodies", () => {
+  it.each([
+    ["missing content", {}],
+    ["empty content", { content: "" }],
+    ["numeric content", { content: 5 }],
+    ["null content", { content: null }],
+    ["array content", { content: ["a"] }],
+  ])("returns 400 for %s", async (_name, body) => {
+    const c = await login(client);
+    expect((await call("/escrows/1/terms", c, "PUT", body)).status).toBe(400);
+  });
+
+  it("returns 400 when the body is not JSON", async () => {
+    const c = await login(client);
+    const res = await app.request("/escrows/1/terms", { method: "PUT", headers: { Authorization: `Bearer ${c}` }, body: "not json" });
+    expect(res.status).toBe(400);
+  });
+});
