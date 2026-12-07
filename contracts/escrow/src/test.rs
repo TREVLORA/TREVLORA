@@ -1254,3 +1254,16 @@ fn admin_handover_moves_the_allowlist_power() {
     assert_eq!(auths[auths.len() - 1].0, new_admin);
     assert!(!s.escrow.is_token_allowed(&other));
 }
+
+#[test]
+fn review_deadline_overflow_is_an_error_not_a_wrap() {
+    let s = setup();
+    let id = funded_with_review(&s, MAX_REVIEW_PERIOD);
+    at(&s, u64::MAX - 10);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::InvalidReviewPeriod))
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+}
