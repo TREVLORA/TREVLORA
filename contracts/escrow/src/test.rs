@@ -1136,3 +1136,28 @@ fn disputed_milestone_cannot_be_refunded() {
     assert!(s.escrow.try_claim_refund(&id, &0).is_err());
     assert_eq!(s.token.balance(&s.client), 9_500);
 }
+
+#[test]
+fn only_the_arbiter_can_split_a_dispute() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &0, &s.freelancer);
+    // The parties can only concede in full; they cannot choose a split.
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &0, &s.client, &50),
+        Err(Ok(Error::InvalidResolution))
+    );
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &0, &s.freelancer, &50),
+        Err(Ok(Error::InvalidResolution))
+    );
+    // Anyone else, including the admin, has no say at all.
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &0, &s.admin, &50),
+        Err(Ok(Error::Unauthorized))
+    );
+    s.escrow.resolve_dispute(&id, &0, &s.arbiter, &50);
+    assert_eq!(s.token.balance(&s.freelancer), 50);
+}
