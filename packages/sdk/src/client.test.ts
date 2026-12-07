@@ -69,3 +69,36 @@ describe("getEscrow errors", () => {
     expect(e.message).toBe("something odd");
   });
 });
+
+describe("escrowCount and listEscrows", () => {
+  const fake = (parties: Record<number, [string, string, string | undefined]>) => {
+    const t = client({ escrow_count: async () => ({ result: Object.keys(parties).length }) });
+    vi.spyOn(t, "getEscrow").mockImplementation(async (id) => {
+      const [c, f, a] = parties[Number(id)];
+      return { id: BigInt(id), client: c, freelancer: f, arbiter: a ?? null } as any;
+    });
+    return t;
+  };
+
+  it("reads the count", async () => {
+    expect(await fake({ 1: ["A", "B", undefined] }).escrowCount()).toBe(1);
+  });
+  it("lists newest first", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined], 3: ["A", "B", undefined] });
+    expect((await t.listEscrows()).map((e) => e.id)).toEqual([3n, 2n, 1n]);
+  });
+  it("filters by any role", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["C", "D", "A"], 3: ["E", "A", undefined], 4: ["E", "F", undefined] });
+    expect((await t.listEscrows({ party: "A" })).map((e) => e.id)).toEqual([3n, 2n, 1n]);
+    expect(await t.listEscrows({ party: "Z" })).toEqual([]);
+  });
+  it("honours the limit", async () => {
+    const parties = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, ["A", "B", undefined]]));
+    const t = fake(parties as any);
+    const out = await t.listEscrows({ limit: 3 });
+    expect(out.map((e) => e.id)).toEqual([20n, 19n, 18n]);
+  });
+  it("returns an empty list when there are no escrows", async () => {
+    expect(await fake({}).listEscrows()).toEqual([]);
+  });
+});
