@@ -45,6 +45,7 @@ function NewEscrowForm({ address }: { address: string }) {
   const [token, setToken] = useState(TOKENS[1].id);
   const [arbiter, setArbiter] = useState("");
   const [terms, setTerms] = useState("");
+  const [reviewDays, setReviewDays] = useState("14");
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([
     { title: "Website design", amount: "100", deadline: "" },
     { title: "Frontend development", amount: "200", deadline: "" },
@@ -102,6 +103,7 @@ function NewEscrowForm({ address }: { address: string }) {
         freelancer: freelancer.trim(),
         token,
         arbiter: arbiter.trim() || undefined,
+        reviewPeriod: Number(reviewDays) * 86_400,
         terms,
         milestones: milestones.map((m) => ({
           title: m.title.trim(),
@@ -156,6 +158,22 @@ function NewEscrowForm({ address }: { address: string }) {
                 {t.symbol}
               </option>
             ))}
+          </Select>
+        </Field>
+        <Field
+          label="Review period"
+          hint={
+            reviewDays === "0"
+              ? "Off: the freelancer is only paid when you approve. If you stop responding, funds stay locked until a dispute is settled."
+              : `You have ${reviewDays} days to review each delivery. If you neither approve, request changes nor dispute within that time, the freelancer can claim payment. Resubmitting restarts the clock.`
+          }
+        >
+          <Select value={reviewDays} onChange={(e) => setReviewDays(e.target.value)}>
+            <option value="0">Off (I approve manually)</option>
+            <option value="3">3 days</option>
+            <option value="7">7 days</option>
+            <option value="14">14 days (recommended)</option>
+            <option value="30">30 days</option>
           </Select>
         </Field>
         <Field
