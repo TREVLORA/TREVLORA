@@ -8,7 +8,7 @@
 
 **Deadline**: optional per-milestone time. It lets the client reclaim a milestone that was never delivered. It never pays anyone by itself.
 
-**Dispute**: a client or freelancer flagging a submitted milestone. It freezes the milestone until it is resolved.
+**Dispute**: a client or freelancer flagging a milestone that is still open (not yet submitted, or submitted and awaiting review). It freezes the milestone until it is resolved.
 
 **Escrow**: one agreement between a client and a freelancer, holding funds for a list of milestones. One contract hosts many escrows, each with its own numeric id.
 
