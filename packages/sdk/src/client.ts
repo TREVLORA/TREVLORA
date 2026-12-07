@@ -1,0 +1,311 @@
+import type { Buffer } from "buffer";
+import type { AssembledTransaction, ClientOptions } from "@stellar/stellar-sdk/contract";
+import {
+  Client as EscrowContract,
+  EscrowStatus,
+  MilestoneStatus,
+  type Escrow as RawEscrow,
+  type Milestone as RawMilestone,
+} from "./generated.js";
+import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
+import { toHash32 } from "./hash.js";
+import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
+import { ERROR_MESSAGES, TrevloraError, type TrevloraErrorCode } from "./errors.js";
+
+export type EscrowStatusName = keyof typeof EscrowStatus;
+export type MilestoneStatusName = keyof typeof MilestoneStatus;
+
+/** Signs a transaction XDR; compatible with Stellar Wallets Kit and Freighter. */
+export type SignTransaction = NonNullable<ClientOptions["signTransaction"]>;
+
+export interface TrevloraOptions {
+  /** Address (C...) of the deployed Trevlora escrow contract. */
+  contractId: string;
+  /** Defaults to Stellar Testnet. */
+  network?: NetworkConfig;
+  /** The connected account (G...). Required for any write. */
+  publicKey?: string;
+  /** Wallet signer. Required for any write. */
+  signTransaction?: SignTransaction;
+  /** Token decimals used to convert human amounts. Defaults to 7 (USDC). */
+  decimals?: number;
+  /** Allow plain-HTTP RPC (local development only). */
+  allowHttp?: boolean;
+}
+
+export interface MilestoneParams {
+  title: string;
+  /** Human amount, e.g. "100" or "12.50". */
+  amount: string | number;
+  /** Optional deadline. After it passes with no delivery, the client may reclaim the milestone. */
+  deadline?: Date | number;
+}
+
+export interface CreateEscrowParams {
+  /** Defaults to the connected account. */
+  client?: string;
+  freelancer: string;
+  /** Token contract address (e.g. from `usdcContractId(network)`). */
+  token: string;
+  /** Optional neutral party, agreed now, who may split disputed milestones. */
+  arbiter?: string;
+  /** Agreement text or a 32-byte hex hash of it. Only the hash goes on-chain. */
+  terms: string | Uint8Array;
+  milestones: MilestoneParams[];
+}
+
+export interface MilestoneView {
+  index: number;
+  title: string;
+  amount: string;
+  deadline: Date | null;
+  status: MilestoneStatusName;
+  submission: string | null;
+  disputedBy: string | null;
+}
+
+export interface EscrowView {
+  id: bigint;
+  client: string;
+  freelancer: string;
+  arbiter: string | null;
+  token: string;
+  termsHash: string;
+  totalAmount: string;
+  fundedAmount: string;
+  releasedAmount: string;
+  refundedAmount: string;
+  /** Funds still locked in the contract for this escrow. */
+  remainingAmount: string;
+  status: EscrowStatusName;
+  createdAt: Date;
+  milestones: MilestoneView[];
+}
+
+export interface TxResult<T = void> {
+  value: T;
+  txHash?: string;
+  explorerUrl?: string;
+}
+
+/**
+ * High-level client for the Trevlora escrow contract.
+ *
+ * ```ts
+ * const trevlora = new Trevlora({ contractId, publicKey, signTransaction });
+ * const { value: id } = await trevlora.createEscrow({ freelancer, token, terms, milestones });
+ * await trevlora.fundEscrow(id);
+ * ```
+ */
+export class Trevlora {
+  readonly network: NetworkConfig;
+  readonly contract: EscrowContract;
+  private readonly decimals: number;
+  private readonly publicKey?: string;
+
+  constructor(opts: TrevloraOptions) {
+    this.network = opts.network ?? TESTNET;
+    this.decimals = opts.decimals ?? STELLAR_DECIMALS;
+    this.publicKey = opts.publicKey;
+    this.contract = new EscrowContract({
+      contractId: opts.contractId,
+      rpcUrl: this.network.rpcUrl,
+      networkPassphrase: this.network.networkPassphrase,
+      publicKey: opts.publicKey,
+      signTransaction: opts.signTransaction,
+      allowHttp: opts.allowHttp,
+    });
+  }
+
+  // ---------------------------------------------------------------- writes
+
+  async createEscrow(p: CreateEscrowParams): Promise<TxResult<bigint>> {
+    const client = p.client ?? this.requireAccount();
+    const tx = await this.contract.create_escrow({
+      client,
+      freelancer: p.freelancer,
+      token: p.token,
+      arbiter: p.arbiter,
+      terms_hash: await toHash32(p.terms),
+      milestones: p.milestones.map((m) => ({
+        title: m.title,
+        amount: toBaseUnits(m.amount, this.decimals),
+        deadline: m.deadline === undefined ? 0n : BigInt(toUnixSeconds(m.deadline)),
+      })),
+    });
+    return this.send(tx);
+  }
+
+  async fundEscrow(escrowId: bigint | number) {
+    return this.contract.fund_escrow({ escrow_id: BigInt(escrowId) }).then((tx) => this.send(tx));
+  }
+
+  /** Record delivery. `delivery` is a link, text, file bytes or a 32-byte hex hash; only its hash goes on-chain. */
+  async submitMilestone(escrowId: bigint | number, milestone: number, delivery: string | Uint8Array) {
+    const tx = await this.contract.submit_milestone({
+      escrow_id: BigInt(escrowId),
+      milestone,
+      submission: await toHash32(delivery),
+    });
+    return this.send(tx);
+  }
+
+  /** Approve a submitted milestone; pays the freelancer in the same transaction. */
+  async approveMilestone(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .approve_milestone({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
+  async rejectSubmission(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .reject_submission({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
+  async claimRefund(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .claim_refund({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
+  async raiseDispute(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .raise_dispute({ escrow_id: BigInt(escrowId), milestone, caller: this.requireAccount() })
+      .then((tx) => this.send(tx));
+  }
+
+  /** Settle a dispute. `toFreelancer` is a human amount; the rest goes to the client. */
+  async resolveDispute(escrowId: bigint | number, milestone: number, toFreelancer: string | number) {
+    return this.contract
+      .resolve_dispute({
+        escrow_id: BigInt(escrowId),
+        milestone,
+        caller: this.requireAccount(),
+        to_freelancer: toBaseUnits(toFreelancer, this.decimals),
+      })
+      .then((tx) => this.send(tx));
+  }
+
+  async cancelEscrow(escrowId: bigint | number) {
+    return this.contract
+      .cancel_escrow({ escrow_id: BigInt(escrowId), caller: this.requireAccount() })
+      .then((tx) => this.send(tx));
+  }
+
+  // ----------------------------------------------------------------- reads
+
+  async getEscrow(escrowId: bigint | number): Promise<EscrowView> {
+    const tx = await this.contract.get_escrow({ escrow_id: BigInt(escrowId) });
+    const res = tx.result;
+    if (res.isErr()) throw toTrevloraError(res.unwrapErr());
+    return this.view(res.unwrap());
+  }
+
+  async escrowCount(): Promise<number> {
+    return Number((await this.contract.escrow_count()).result);
+  }
+
+  /**
+   * List escrows, newest first, optionally only those where `party` is the
+   * client, freelancer or arbiter. Reads every escrow through RPC, so it suits
+   * small deployments; use an event indexer at scale.
+   */
+  async listEscrows(opts: { party?: string; limit?: number } = {}): Promise<EscrowView[]> {
+    const count = await this.escrowCount();
+    const ids = Array.from({ length: count }, (_, i) => count - i);
+    const out: EscrowView[] = [];
+    const batch = 8;
+    for (let i = 0; i < ids.length; i += batch) {
+      const page = await Promise.all(ids.slice(i, i + batch).map((id) => this.getEscrow(id)));
+      for (const e of page) {
+        if (!opts.party || [e.client, e.freelancer, e.arbiter].includes(opts.party)) out.push(e);
+      }
+      if (opts.limit && out.length >= opts.limit) return out.slice(0, opts.limit);
+    }
+    return out;
+  }
+
+  async isTokenAllowed(token: string): Promise<boolean> {
+    return (await this.contract.is_token_allowed({ token })).result;
+  }
+
+  // -------------------------------------------------------------- internal
+
+  private requireAccount(): string {
+    if (!this.publicKey) throw new Error("Trevlora: connect a wallet (publicKey) first");
+    return this.publicKey;
+  }
+
+  private async send<T>(
+    tx: AssembledTransaction<{ isErr(): boolean; unwrap(): T; unwrapErr(): unknown }>,
+  ): Promise<TxResult<T>> {
+    this.requireAccount();
+    // Surface contract errors from simulation before asking the wallet to sign.
+    const simulated = tx.result;
+    if (simulated.isErr()) throw toTrevloraError(simulated.unwrapErr());
+    let sent;
+    try {
+      sent = await tx.signAndSend();
+    } catch (e) {
+      throw new TrevloraError("TransactionFailed", errorMessage(e), e);
+    }
+    const result = sent.result;
+    if (result.isErr()) throw toTrevloraError(result.unwrapErr());
+    const txHash = sent.sendTransactionResponse?.hash;
+    return {
+      value: result.unwrap(),
+      txHash,
+      explorerUrl: txHash ? explorerTxUrl(this.network, txHash) : undefined,
+    };
+  }
+
+  private view(e: RawEscrow): EscrowView {
+    const fmt = (n: bigint) => fromBaseUnits(n, this.decimals);
+    return {
+      id: e.id,
+      client: e.client,
+      freelancer: e.freelancer,
+      arbiter: e.arbiter ?? null,
+      token: e.token,
+      termsHash: hex(e.terms_hash),
+      totalAmount: fmt(e.total_amount),
+      fundedAmount: fmt(e.funded_amount),
+      releasedAmount: fmt(e.released_amount),
+      refundedAmount: fmt(e.refunded_amount),
+      remainingAmount: fmt(e.funded_amount - e.released_amount - e.refunded_amount),
+      status: EscrowStatus[e.status] as EscrowStatusName,
+      createdAt: new Date(Number(e.created_at) * 1000),
+      milestones: e.milestones.map((m: RawMilestone, index: number) => ({
+        index,
+        title: m.title,
+        amount: fmt(m.amount),
+        deadline: m.deadline === 0n ? null : new Date(Number(m.deadline) * 1000),
+        status: MilestoneStatus[m.status] as MilestoneStatusName,
+        submission: m.submission ? hex(m.submission) : null,
+        disputedBy: m.disputed_by ?? null,
+      })),
+    };
+  }
+}
+
+function toUnixSeconds(d: Date | number): number {
+  return d instanceof Date ? Math.floor(d.getTime() / 1000) : d;
+}
+
+function hex(b: Buffer | Uint8Array): string {
+  return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+}
+
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+function toTrevloraError(err: unknown): TrevloraError {
+  const name = (err as { message?: string })?.message;
+  if (name && name in ERROR_MESSAGES) {
+    const code = name as TrevloraErrorCode;
+    return new TrevloraError(code, ERROR_MESSAGES[code], err);
+  }
+  return new TrevloraError("TransactionFailed", name ?? "Unknown contract error", err);
+}

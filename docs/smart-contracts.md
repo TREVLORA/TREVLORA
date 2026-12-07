@@ -1,0 +1,81 @@
+# Escrow contract reference
+
+Source: [`contracts/escrow/src/lib.rs`](../contracts/escrow/src/lib.rs). One contract instance holds many escrows, keyed by a sequential `u64` id.
+
+## State
+
+An **escrow** has an overall status, and each of its **milestones** has its own status. They are stored separately because milestones in one escrow can be at different stages.
+
+```
+Escrow:     Created ──fund──▶ Funded ──(all milestones terminal)──▶ Completed
+               │                 │
+               └──cancel──▶ Cancelled ◀──cancel (freelancer)──┘
+
+Milestone:  Pending ──submit──▶ Submitted ──approve──▶ Released
+              ▲  │                │  │
+              │  │                │  └─reject──▶ Pending
+              │  │                └─dispute──▶ Disputed ──resolve──▶ Resolved
+              │  └─dispute──▶ Disputed
+              └─(deadline passed, never submitted) claim_refund ──▶ Refunded
+```
+
+`Released`, `Refunded` and `Resolved` are terminal.
+
+## Functions
+
+| Function | Signed by | Effect |
+|---|---|---|
+| `__constructor(admin, allowed_tokens)` | deployer | Sets the admin and the initial token allowlist |
+| `create_escrow(client, freelancer, token, arbiter?, terms_hash, milestones)` | client | Records the agreement (1–20 milestones). No funds move |
+| `fund_escrow(id)` | client | Transfers the total amount into the contract and checks the received balance |
+| `submit_milestone(id, i, hash)` | freelancer | `Pending`/`Submitted` → `Submitted` |
+| `reject_submission(id, i)` | client | `Submitted` → `Pending` |
+| `approve_milestone(id, i)` | client | `Submitted` → `Released`; pays the freelancer |
+| `claim_refund(id, i)` | client | `Pending`, deadline passed, never submitted → `Refunded` |
+| `raise_dispute(id, i, caller)` | client or freelancer | `Pending`/`Submitted` → `Disputed` |
+| `resolve_dispute(id, i, caller, to_freelancer)` | client (full payment only), freelancer (full refund only), or arbiter (any split) | `Disputed` → `Resolved` |
+| `cancel_escrow(id, caller)` | client or freelancer if `Created`; freelancer if `Funded` | Refunds all `Pending`/`Submitted` milestones; blocked while any is `Disputed` |
+| `set_token_allowed(token, bool)` | admin | Allowlist for **new** escrows. Existing escrows are unaffected |
+| `set_admin(new)` | admin | Hands over the admin role |
+| `get_escrow`, `get_milestone`, `escrow_count`, `is_token_allowed`, `admin` | anyone | Read-only |
+
+## Events
+
+Every state change emits an event with the escrow id as a topic: `escrow_created`, `escrow_funded`, `milestone_submitted`, `submission_rejected`, `milestone_released`, `milestone_refunded`, `dispute_raised`, `dispute_resolved`, `escrow_completed`, `escrow_cancelled`, `token_allowlist_updated`.
+
+## Errors
+
+| Code | Name | Meaning |
+|---|---|---|
+| 1 | EscrowNotFound | Unknown escrow id |
+| 2 | MilestoneNotFound | Milestone index out of range |
+| 3 | TokenNotAllowed | Token is not on the allowlist |
+| 4 | InvalidAmount | Non-positive amount, overflow, or payout over the remaining balance |
+| 5 | InvalidMilestoneCount | 0 or more than 20 milestones |
+| 6 | InvalidParties | Client, freelancer and arbiter are not distinct |
+| 7 | InvalidEscrowState | Wrong escrow status for this action |
+| 8 | InvalidMilestoneState | Wrong milestone status for this action |
+| 9 | Unauthorized | Caller has no role allowing this action |
+| 10 | TransferMismatch | Token delivered a different amount than requested |
+| 11 | DeadlineNotReached | Refund before the deadline, or the milestone has no deadline |
+| 12 | InvalidResolution | Split not allowed for this caller |
+| 13 | InvalidDeadline | Deadline is not in the future |
+
+## Accounting invariant
+
+For every escrow, at all times:
+
+```
+funded_amount = released_amount + refunded_amount + remaining
+remaining ≥ 0
+```
+
+The contract's token balance equals the sum of `remaining` across all escrows. `accounting_invariant_random_sequences` in the test suite checks both properties, and also that the total value is conserved, across 200 randomized action sequences.
+
+## Storage
+
+Escrows live in persistent storage, one entry per escrow (milestones are embedded, capped at 20). Each read or write extends the entry's TTL to about 120 days. Inactive escrows past that need a TTL extension (`stellar contract extend`) or a restore.
+
+## Upgradeability
+
+None. The contract has no upgrade entry point, so its rules cannot be changed under existing escrows. A new version means a new deployment.

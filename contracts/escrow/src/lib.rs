@@ -1,0 +1,516 @@
+//! # Trevlora escrow
+//!
+//! Non-custodial milestone escrow for Stellar assets (e.g. USDC).
+//!
+//! Lifecycle: `create_escrow` -> `fund_escrow` -> per milestone
+//! `submit_milestone` -> `approve_milestone` (pays the freelancer).
+//!
+//! Trust model:
+//! * The contract admin can only manage the token allowlist and hand over the
+//!   admin role. It has no path to move escrowed funds.
+//! * Funds only ever leave an escrow to its client or its freelancer.
+//! * A disputed milestone can be settled by the party conceding (client pays in
+//!   full, or freelancer refunds in full) or by the optional arbiter that both
+//!   parties accepted when the escrow was created.
+//! * The client can reclaim a milestone only if its deadline passed **and** the
+//!   freelancer never submitted delivery. Deadlines never cause automatic
+//!   refunds.
+//! * The contract is not upgradeable.
+#![no_std]
+
+mod errors;
+mod events;
+mod storage;
+mod types;
+
+#[cfg(test)]
+mod test;
+
+pub use errors::Error;
+pub use types::*;
+
+use soroban_sdk::{contract, contractimpl, token, Address, BytesN, Env, Vec};
+
+use events::*;
+use storage::*;
+
+#[contract]
+pub struct TrevloraEscrow;
+
+#[contractimpl]
+impl TrevloraEscrow {
+    /// Deploy-time setup: sets the admin and the initial token allowlist.
+    pub fn __constructor(env: Env, admin: Address, allowed_tokens: Vec<Address>) {
+        set_admin(&env, &admin);
+        for token in allowed_tokens.iter() {
+            set_token_allowed(&env, &token, true);
+        }
+        bump_instance(&env);
+    }
+
+    // ------------------------------------------------------------------
+    // Admin: token allowlist only
+    // ------------------------------------------------------------------
+
+    pub fn admin(env: Env) -> Address {
+        get_admin(&env)
+    }
+
+    pub fn set_admin(env: Env, new_admin: Address) {
+        let admin = get_admin(&env);
+        admin.require_auth();
+        set_admin(&env, &new_admin);
+        bump_instance(&env);
+    }
+
+    /// Allow or disallow a token for **new** escrows. Existing escrows are
+    /// unaffected, so delisting a token can never trap funds.
+    pub fn set_token_allowed(env: Env, token: Address, allowed: bool) {
+        get_admin(&env).require_auth();
+        set_token_allowed(&env, &token, allowed);
+        bump_instance(&env);
+        TokenAllowlistUpdated { token, allowed }.publish(&env);
+    }
+
+    pub fn is_token_allowed(env: Env, token: Address) -> bool {
+        is_token_allowed(&env, &token)
+    }
+
+    // ------------------------------------------------------------------
+    // Escrow lifecycle
+    // ------------------------------------------------------------------
+
+    /// Record a new escrow agreement. Signed by the client. No funds move.
+    pub fn create_escrow(
+        env: Env,
+        client: Address,
+        freelancer: Address,
+        token: Address,
+        arbiter: Option<Address>,
+        terms_hash: BytesN<32>,
+        milestones: Vec<MilestoneInput>,
+    ) -> Result<u64, Error> {
+        client.require_auth();
+
+        if client == freelancer {
+            return Err(Error::InvalidParties);
+        }
+        if let Some(a) = &arbiter {
+            if *a == client || *a == freelancer {
+                return Err(Error::InvalidParties);
+            }
+        }
+        if !is_token_allowed(&env, &token) {
+            return Err(Error::TokenNotAllowed);
+        }
+        let count = milestones.len();
+        if count == 0 || count > MAX_MILESTONES {
+            return Err(Error::InvalidMilestoneCount);
+        }
+
+        let now = env.ledger().timestamp();
+        let mut total: i128 = 0;
+        let mut stored: Vec<Milestone> = Vec::new(&env);
+        for m in milestones.iter() {
+            if m.amount <= 0 {
+                return Err(Error::InvalidAmount);
+            }
+            if m.deadline != 0 && m.deadline <= now {
+                return Err(Error::InvalidDeadline);
+            }
+            total = total.checked_add(m.amount).ok_or(Error::InvalidAmount)?;
+            stored.push_back(Milestone {
+                title: m.title,
+                amount: m.amount,
+                deadline: m.deadline,
+                status: MilestoneStatus::Pending,
+                submission: None,
+                disputed_by: None,
+            });
+        }
+
+        let id = next_id(&env);
+        let escrow = Escrow {
+            id,
+            client: client.clone(),
+            freelancer: freelancer.clone(),
+            arbiter,
+            token: token.clone(),
+            terms_hash,
+            total_amount: total,
+            funded_amount: 0,
+            released_amount: 0,
+            refunded_amount: 0,
+            status: EscrowStatus::Created,
+            created_at: now,
+            milestones: stored,
+        };
+        save_escrow(&env, &escrow);
+        bump_instance(&env);
+
+        EscrowCreated {
+            escrow_id: id,
+            client,
+            freelancer,
+            token,
+            total_amount: total,
+        }
+        .publish(&env);
+        Ok(id)
+    }
+
+    /// Deposit the full escrow amount from the client into the contract.
+    pub fn fund_escrow(env: Env, escrow_id: u64) -> Result<(), Error> {
+        let mut escrow = load_escrow(&env, escrow_id)?;
+        escrow.client.require_auth();
+        if escrow.status != EscrowStatus::Created {
+            return Err(Error::InvalidEscrowState);
+        }
+
+        let token = token::Client::new(&env, &escrow.token);
+        let contract = env.current_contract_address();
+        let before = token.balance(&contract);
+        token.transfer(&escrow.client, &contract, &escrow.total_amount);
+        let after = token.balance(&contract);
+        // Reject fee-on-transfer or otherwise misbehaving tokens.
+        if after - before != escrow.total_amount {
+            return Err(Error::TransferMismatch);
+        }
+
+        escrow.funded_amount = escrow.total_amount;
+        escrow.status = EscrowStatus::Funded;
+        save_escrow(&env, &escrow);
+
+        EscrowFunded {
+            escrow_id,
+            amount: escrow.total_amount,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Freelancer records delivery of a milestone. May be called again to
+    /// replace a submission that is still awaiting review.
+    pub fn submit_milestone(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        submission: BytesN<32>,
+    ) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.freelancer.require_auth();
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if !matches!(
+            m.status,
+            MilestoneStatus::Pending | MilestoneStatus::Submitted
+        ) {
+            return Err(Error::InvalidMilestoneState);
+        }
+        m.status = MilestoneStatus::Submitted;
+        m.submission = Some(submission.clone());
+        escrow.milestones.set(milestone, m);
+        save_escrow(&env, &escrow);
+
+        MilestoneSubmitted {
+            escrow_id,
+            milestone,
+            submission,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Client sends a submitted milestone back for changes.
+    pub fn reject_submission(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.client.require_auth();
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Submitted {
+            return Err(Error::InvalidMilestoneState);
+        }
+        m.status = MilestoneStatus::Pending;
+        escrow.milestones.set(milestone, m);
+        save_escrow(&env, &escrow);
+
+        SubmissionRejected {
+            escrow_id,
+            milestone,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Client approves a submitted milestone; its amount is paid to the
+    /// freelancer in the same transaction.
+    pub fn approve_milestone(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.client.require_auth();
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Submitted {
+            return Err(Error::InvalidMilestoneState);
+        }
+        let amount = m.amount;
+        m.status = MilestoneStatus::Released;
+        escrow.milestones.set(milestone, m);
+        let freelancer = escrow.freelancer.clone();
+        pay(&env, &mut escrow, &freelancer, amount, true)?;
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
+
+        MilestoneReleased {
+            escrow_id,
+            milestone,
+            amount,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Client reclaims a milestone whose deadline has passed without any
+    /// delivery being submitted.
+    pub fn claim_refund(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.client.require_auth();
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Pending || m.submission.is_some() {
+            return Err(Error::InvalidMilestoneState);
+        }
+        if m.deadline == 0 || env.ledger().timestamp() <= m.deadline {
+            return Err(Error::DeadlineNotReached);
+        }
+        let amount = m.amount;
+        m.status = MilestoneStatus::Refunded;
+        escrow.milestones.set(milestone, m);
+        let client = escrow.client.clone();
+        pay(&env, &mut escrow, &client, amount, false)?;
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
+
+        MilestoneRefunded {
+            escrow_id,
+            milestone,
+            amount,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Client or freelancer freezes a milestone that is not yet settled.
+    pub fn raise_dispute(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        caller: Address,
+    ) -> Result<(), Error> {
+        caller.require_auth();
+        let mut escrow = load_funded(&env, escrow_id)?;
+        if caller != escrow.client && caller != escrow.freelancer {
+            return Err(Error::Unauthorized);
+        }
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if !matches!(
+            m.status,
+            MilestoneStatus::Pending | MilestoneStatus::Submitted
+        ) {
+            return Err(Error::InvalidMilestoneState);
+        }
+        m.status = MilestoneStatus::Disputed;
+        m.disputed_by = Some(caller.clone());
+        escrow.milestones.set(milestone, m);
+        save_escrow(&env, &escrow);
+
+        DisputeRaised {
+            escrow_id,
+            milestone,
+            raised_by: caller,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Settle a disputed milestone by sending `to_freelancer` to the freelancer
+    /// and the rest of the milestone amount to the client.
+    ///
+    /// * The client may only resolve by paying the freelancer in full.
+    /// * The freelancer may only resolve by refunding the client in full.
+    /// * The arbiter (if one was agreed) may choose any split.
+    pub fn resolve_dispute(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        caller: Address,
+        to_freelancer: i128,
+    ) -> Result<(), Error> {
+        caller.require_auth();
+        let mut escrow = load_funded(&env, escrow_id)?;
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Disputed {
+            return Err(Error::InvalidMilestoneState);
+        }
+        if to_freelancer < 0 || to_freelancer > m.amount {
+            return Err(Error::InvalidResolution);
+        }
+        let is_arbiter = escrow.arbiter.as_ref() == Some(&caller);
+        if caller == escrow.client {
+            if to_freelancer != m.amount {
+                return Err(Error::InvalidResolution);
+            }
+        } else if caller == escrow.freelancer {
+            if to_freelancer != 0 {
+                return Err(Error::InvalidResolution);
+            }
+        } else if !is_arbiter {
+            return Err(Error::Unauthorized);
+        }
+
+        let to_client = m.amount - to_freelancer;
+        m.status = MilestoneStatus::Resolved;
+        escrow.milestones.set(milestone, m);
+        let (client, freelancer) = (escrow.client.clone(), escrow.freelancer.clone());
+        pay(&env, &mut escrow, &freelancer, to_freelancer, true)?;
+        pay(&env, &mut escrow, &client, to_client, false)?;
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
+
+        DisputeResolved {
+            escrow_id,
+            milestone,
+            resolved_by: caller,
+            to_freelancer,
+            to_client,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Cancel an escrow.
+    ///
+    /// * Before funding: the client alone may cancel.
+    /// * After funding: the freelancer must sign (alone, or together with the
+    ///   client). All `Pending` and `Submitted` milestones are refunded to the
+    ///   client. Not allowed while any milestone is disputed.
+    pub fn cancel_escrow(env: Env, escrow_id: u64, caller: Address) -> Result<(), Error> {
+        caller.require_auth();
+        let mut escrow = load_escrow(&env, escrow_id)?;
+
+        match escrow.status {
+            EscrowStatus::Created => {
+                if caller != escrow.client && caller != escrow.freelancer {
+                    return Err(Error::Unauthorized);
+                }
+            }
+            EscrowStatus::Funded => {
+                if caller != escrow.freelancer {
+                    return Err(Error::Unauthorized);
+                }
+            }
+            _ => return Err(Error::InvalidEscrowState),
+        }
+
+        let mut refund: i128 = 0;
+        if escrow.status == EscrowStatus::Funded {
+            let mut updated = escrow.milestones.clone();
+            for (i, mut m) in escrow.milestones.iter().enumerate() {
+                match m.status {
+                    MilestoneStatus::Disputed => return Err(Error::InvalidMilestoneState),
+                    MilestoneStatus::Pending | MilestoneStatus::Submitted => {
+                        refund += m.amount;
+                        m.status = MilestoneStatus::Refunded;
+                        updated.set(i as u32, m);
+                    }
+                    _ => {}
+                }
+            }
+            escrow.milestones = updated;
+            let client = escrow.client.clone();
+            pay(&env, &mut escrow, &client, refund, false)?;
+        }
+
+        escrow.status = EscrowStatus::Cancelled;
+        save_escrow(&env, &escrow);
+
+        EscrowCancelled {
+            escrow_id,
+            refunded: refund,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    // ------------------------------------------------------------------
+    // Views
+    // ------------------------------------------------------------------
+
+    pub fn get_escrow(env: Env, escrow_id: u64) -> Result<Escrow, Error> {
+        load_escrow(&env, escrow_id)
+    }
+
+    pub fn get_milestone(env: Env, escrow_id: u64, milestone: u32) -> Result<Milestone, Error> {
+        get_milestone(&load_escrow(&env, escrow_id)?, milestone)
+    }
+
+    /// Number of escrows ever created (ids are `1..=escrow_count`).
+    pub fn escrow_count(env: Env) -> u64 {
+        env.storage()
+            .instance()
+            .get::<_, u64>(&DataKey::NextId)
+            .unwrap_or(1)
+            - 1
+    }
+}
+
+// ----------------------------------------------------------------------
+// Internal helpers
+// ----------------------------------------------------------------------
+
+fn load_funded(env: &Env, escrow_id: u64) -> Result<Escrow, Error> {
+    let escrow = load_escrow(env, escrow_id)?;
+    if escrow.status != EscrowStatus::Funded {
+        return Err(Error::InvalidEscrowState);
+    }
+    Ok(escrow)
+}
+
+fn get_milestone(escrow: &Escrow, index: u32) -> Result<Milestone, Error> {
+    escrow.milestones.get(index).ok_or(Error::MilestoneNotFound)
+}
+
+/// Transfer `amount` out of the escrow, updating its accounting. Refuses to
+/// pay more than the escrow still holds.
+fn pay(
+    env: &Env,
+    escrow: &mut Escrow,
+    to: &Address,
+    amount: i128,
+    is_release: bool,
+) -> Result<(), Error> {
+    if amount == 0 {
+        return Ok(());
+    }
+    if amount < 0 || amount > escrow.remaining() {
+        return Err(Error::InvalidAmount);
+    }
+    if is_release {
+        escrow.released_amount += amount;
+    } else {
+        escrow.refunded_amount += amount;
+    }
+    token::Client::new(env, &escrow.token).transfer(&env.current_contract_address(), to, &amount);
+    Ok(())
+}
+
+fn finish_if_done(env: &Env, escrow: &mut Escrow) {
+    if escrow.milestones.iter().all(|m| m.status.is_terminal()) {
+        escrow.status = EscrowStatus::Completed;
+        EscrowCompleted {
+            escrow_id: escrow.id,
+        }
+        .publish(env);
+    }
+}

@@ -1,0 +1,40 @@
+import { Asset, Networks } from "@stellar/stellar-sdk";
+
+export interface NetworkConfig {
+  name: "testnet" | "mainnet" | "custom";
+  rpcUrl: string;
+  networkPassphrase: string;
+  /** Issuer of Circle's USDC on this network, if any. */
+  usdcIssuer?: string;
+  explorerUrl?: string;
+}
+
+export const TESTNET: NetworkConfig = {
+  name: "testnet",
+  rpcUrl: "https://soroban-testnet.stellar.org",
+  networkPassphrase: Networks.TESTNET,
+  usdcIssuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5",
+  explorerUrl: "https://stellar.expert/explorer/testnet",
+};
+
+export const MAINNET: NetworkConfig = {
+  name: "mainnet",
+  rpcUrl: "https://mainnet.sorobanrpc.com",
+  networkPassphrase: Networks.PUBLIC,
+  usdcIssuer: "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+  explorerUrl: "https://stellar.expert/explorer/public",
+};
+
+/** Contract address of the Stellar Asset Contract for USDC on `network`. */
+export function usdcContractId(network: NetworkConfig): string {
+  if (!network.usdcIssuer) throw new Error(`No USDC issuer configured for ${network.name}`);
+  return new Asset("USDC", network.usdcIssuer).contractId(network.networkPassphrase);
+}
+
+export function explorerTxUrl(network: NetworkConfig, txHash: string): string | undefined {
+  return network.explorerUrl ? `${network.explorerUrl}/tx/${txHash}` : undefined;
+}
+
+export function explorerContractUrl(network: NetworkConfig, contractId: string): string | undefined {
+  return network.explorerUrl ? `${network.explorerUrl}/contract/${contractId}` : undefined;
+}

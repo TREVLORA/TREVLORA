@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contract:
+    name: Contract (Rust)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all -- --check
+      - run: cargo clippy -p trevlora-escrow --all-targets -- -D warnings
+      - run: cargo test -p trevlora-escrow
+      - name: Install Stellar CLI
+        run: |
+          V=v30.0.1
+          curl -sSfL "https://github.com/stellar/stellar-cli/releases/download/$V/stellar-cli-${V#v}-x86_64-unknown-linux-gnu.tar.gz" | tar -xz -C /usr/local/bin stellar
+      - run: stellar contract build --package trevlora-escrow
+      - name: Generated SDK bindings are up to date
+        run: |
+          ./scripts/gen-bindings.sh
+          git diff --exit-code packages/sdk/src/generated.ts
+
+  sdk:
+    name: SDK (TypeScript)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @trevlora/sdk typecheck
+      - run: pnpm --filter @trevlora/sdk test
+      - run: pnpm --filter @trevlora/sdk build

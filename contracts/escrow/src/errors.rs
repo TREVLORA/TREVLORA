@@ -1,0 +1,34 @@
+use soroban_sdk::contracterror;
+
+#[contracterror]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, PartialOrd, Ord)]
+#[repr(u32)]
+pub enum Error {
+    /// The escrow id does not exist.
+    EscrowNotFound = 1,
+    /// The milestone index is out of range.
+    MilestoneNotFound = 2,
+    /// The token is not on the contract's allowlist.
+    TokenNotAllowed = 3,
+    /// A milestone amount was zero or negative, or the total overflowed.
+    InvalidAmount = 4,
+    /// Milestone list is empty or longer than `MAX_MILESTONES`.
+    InvalidMilestoneCount = 5,
+    /// Client, freelancer and arbiter must be distinct addresses.
+    InvalidParties = 6,
+    /// The escrow is not in a state that allows this action.
+    InvalidEscrowState = 7,
+    /// The milestone is not in a state that allows this action.
+    InvalidMilestoneState = 8,
+    /// The caller is not a party allowed to perform this action.
+    Unauthorized = 9,
+    /// The token transfer did not move the expected amount.
+    TransferMismatch = 10,
+    /// A refund was requested before the milestone deadline passed,
+    /// or the milestone has no deadline.
+    DeadlineNotReached = 11,
+    /// The dispute resolution split is invalid for this caller.
+    InvalidResolution = 12,
+    /// The deadline is in the past.
+    InvalidDeadline = 13,
+}

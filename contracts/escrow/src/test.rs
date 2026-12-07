@@ -1,0 +1,636 @@
+#![cfg(test)]
+extern crate std;
+
+use super::*;
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    token::{StellarAssetClient, TokenClient},
+    vec, Address, BytesN, Env, String,
+};
+
+struct Setup<'a> {
+    env: Env,
+    escrow: TrevloraEscrowClient<'a>,
+    token: TokenClient<'a>,
+    client: Address,
+    freelancer: Address,
+    arbiter: Address,
+    admin: Address,
+}
+
+fn setup<'a>() -> Setup<'a> {
+    let env = Env::default();
+    env.mock_all_auths();
+    env.ledger().with_mut(|l| l.timestamp = 1_000);
+
+    let admin = Address::generate(&env);
+    let issuer = Address::generate(&env);
+    let sac = env.register_stellar_asset_contract_v2(issuer);
+    let token_id = sac.address();
+
+    let contract_id = env.register(
+        TrevloraEscrow,
+        (admin.clone(), vec![&env, token_id.clone()]),
+    );
+    let escrow = TrevloraEscrowClient::new(&env, &contract_id);
+
+    let client = Address::generate(&env);
+    let freelancer = Address::generate(&env);
+    let arbiter = Address::generate(&env);
+    StellarAssetClient::new(&env, &token_id).mint(&client, &10_000);
+
+    Setup {
+        token: TokenClient::new(&env, &token_id),
+        env,
+        escrow,
+        client,
+        freelancer,
+        arbiter,
+        admin,
+    }
+}
+
+fn hash(env: &Env, n: u8) -> BytesN<32> {
+    BytesN::from_array(env, &[n; 32])
+}
+
+fn ms(env: &Env, title: &str, amount: i128, deadline: u64) -> MilestoneInput {
+    MilestoneInput {
+        title: String::from_str(env, title),
+        amount,
+        deadline,
+    }
+}
+
+/// The README example: $500 over three milestones.
+fn create_500(s: &Setup) -> u64 {
+    let e = &s.env;
+    s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 0),
+        &vec![
+            e,
+            ms(e, "Website design", 100, 5_000),
+            ms(e, "Frontend development", 200, 0),
+            ms(e, "Final delivery", 200, 0),
+        ],
+    )
+}
+
+fn assert_invariant(s: &Setup, id: u64) {
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(
+        esc.funded_amount,
+        esc.released_amount + esc.refunded_amount + esc.remaining()
+    );
+    assert!(esc.remaining() >= 0);
+}
+
+#[test]
+fn happy_path_three_milestones() {
+    let s = setup();
+    let id = create_500(&s);
+    assert_eq!(id, 1);
+    assert_eq!(s.escrow.escrow_count(), 1);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Created);
+
+    s.escrow.fund_escrow(&id);
+    assert_eq!(s.token.balance(&s.client), 9_500);
+    assert_eq!(s.token.balance(&s.escrow.address), 500);
+
+    for (i, amount) in [(0u32, 100i128), (1, 200), (2, 200)] {
+        let before = s.token.balance(&s.freelancer);
+        s.escrow
+            .submit_milestone(&id, &i, &hash(&s.env, i as u8 + 1));
+        s.escrow.approve_milestone(&id, &i);
+        assert_eq!(s.token.balance(&s.freelancer), before + amount);
+        assert_invariant(&s, id);
+    }
+
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.status, EscrowStatus::Completed);
+    assert_eq!(esc.released_amount, 500);
+    assert_eq!(s.token.balance(&s.freelancer), 500);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+}
+
+#[test]
+fn only_client_can_fund_and_approve_only_freelancer_submits() {
+    let s = setup();
+    let id = create_500(&s);
+
+    s.escrow.fund_escrow(&id);
+    assert_eq!(
+        s.env.auths()[0].0,
+        s.client,
+        "fund_escrow must require the client's signature"
+    );
+
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    assert_eq!(s.env.auths()[0].0, s.freelancer);
+
+    s.escrow.approve_milestone(&id, &0);
+    assert_eq!(s.env.auths()[0].0, s.client);
+}
+
+#[test]
+#[should_panic]
+fn approve_without_client_auth_fails() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.env.set_auths(&[]); // nobody signs
+    s.escrow.approve_milestone(&id, &0);
+}
+
+#[test]
+fn cannot_pay_milestone_twice() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0);
+
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &0, &hash(&s.env, 9)),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn cannot_approve_unsubmitted_or_unfunded() {
+    let s = setup();
+    let id = create_500(&s);
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    s.escrow.fund_escrow(&id);
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &7),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+}
+
+#[test]
+fn create_validation() {
+    let s = setup();
+    let e = &s.env;
+    let t = &s.token.address;
+    let good = vec![e, ms(e, "a", 10, 0)];
+
+    // same party
+    assert_eq!(
+        s.escrow
+            .try_create_escrow(&s.client, &s.client, t, &None, &hash(e, 0), &good),
+        Err(Ok(Error::InvalidParties))
+    );
+    // arbiter is a party
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &Some(s.client.clone()),
+            &hash(e, 0),
+            &good
+        ),
+        Err(Ok(Error::InvalidParties))
+    );
+    // token not allowlisted
+    let other = e
+        .register_stellar_asset_contract_v2(Address::generate(e))
+        .address();
+    assert_eq!(
+        s.escrow
+            .try_create_escrow(&s.client, &s.freelancer, &other, &None, &hash(e, 0), &good),
+        Err(Ok(Error::TokenNotAllowed))
+    );
+    // zero / negative amounts
+    for bad in [0i128, -5] {
+        assert_eq!(
+            s.escrow.try_create_escrow(
+                &s.client,
+                &s.freelancer,
+                t,
+                &None,
+                &hash(e, 0),
+                &vec![e, ms(e, "a", bad, 0)]
+            ),
+            Err(Ok(Error::InvalidAmount))
+        );
+    }
+    // overflow
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &None,
+            &hash(e, 0),
+            &vec![e, ms(e, "a", i128::MAX, 0), ms(e, "b", 1, 0)]
+        ),
+        Err(Ok(Error::InvalidAmount))
+    );
+    // empty / too many milestones
+    assert_eq!(
+        s.escrow
+            .try_create_escrow(&s.client, &s.freelancer, t, &None, &hash(e, 0), &vec![e]),
+        Err(Ok(Error::InvalidMilestoneCount))
+    );
+    let mut many = vec![e];
+    for _ in 0..=MAX_MILESTONES {
+        many.push_back(ms(e, "x", 1, 0));
+    }
+    assert_eq!(
+        s.escrow
+            .try_create_escrow(&s.client, &s.freelancer, t, &None, &hash(e, 0), &many),
+        Err(Ok(Error::InvalidMilestoneCount))
+    );
+    // deadline in the past
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            t,
+            &None,
+            &hash(e, 0),
+            &vec![e, ms(e, "a", 1, 500)]
+        ),
+        Err(Ok(Error::InvalidDeadline))
+    );
+}
+
+#[test]
+fn insufficient_balance_cannot_fund() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &vec![e, ms(e, "big", 1_000_000, 0)],
+    );
+    assert!(s.escrow.try_fund_escrow(&id).is_err());
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Created);
+    assert_eq!(s.token.balance(&s.client), 10_000);
+}
+
+#[test]
+fn reject_then_resubmit() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.reject_submission(&id, &0);
+    let m = s.escrow.get_milestone(&id, &0);
+    assert_eq!(m.status, MilestoneStatus::Pending);
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2));
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).submission,
+        Some(hash(&s.env, 2))
+    );
+    s.escrow.approve_milestone(&id, &0);
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn disputed_milestone_blocks_normal_settlement() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &0, &s.client);
+
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_reject_submission(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &0, &hash(&s.env, 2)),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    s.env.ledger().with_mut(|l| l.timestamp = 10_000);
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &s.freelancer),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    // Strangers cannot raise disputes.
+    let stranger = Address::generate(&s.env);
+    assert_eq!(
+        s.escrow.try_raise_dispute(&id, &1, &stranger),
+        Err(Ok(Error::Unauthorized))
+    );
+}
+
+#[test]
+fn dispute_resolution_rules() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    for i in 0..3u32 {
+        s.escrow.raise_dispute(&id, &i, &s.freelancer);
+    }
+
+    // Client may only concede in full.
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &0, &s.client, &50),
+        Err(Ok(Error::InvalidResolution))
+    );
+    s.escrow.resolve_dispute(&id, &0, &s.client, &100);
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+
+    // Freelancer may only concede in full.
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &1, &s.freelancer, &200),
+        Err(Ok(Error::InvalidResolution))
+    );
+    s.escrow.resolve_dispute(&id, &1, &s.freelancer, &0);
+    assert_eq!(s.token.balance(&s.client), 9_500 + 200);
+
+    // Strangers and the admin cannot resolve.
+    let stranger = Address::generate(&s.env);
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &2, &stranger, &200),
+        Err(Ok(Error::Unauthorized))
+    );
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &2, &s.admin, &200),
+        Err(Ok(Error::Unauthorized))
+    );
+    // Arbiter can split, but never more than the milestone.
+    assert_eq!(
+        s.escrow.try_resolve_dispute(&id, &2, &s.arbiter, &201),
+        Err(Ok(Error::InvalidResolution))
+    );
+    s.escrow.resolve_dispute(&id, &2, &s.arbiter, &120);
+
+    assert_eq!(s.token.balance(&s.freelancer), 100 + 120);
+    assert_eq!(s.token.balance(&s.client), 9_500 + 200 + 80);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.status, EscrowStatus::Completed);
+    assert_eq!(esc.released_amount, 220);
+    assert_eq!(esc.refunded_amount, 280);
+    assert_invariant(&s, id);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+}
+
+#[test]
+fn refund_requires_passed_deadline_and_no_submission() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+
+    // Deadline not yet reached.
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &0),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+    // No deadline set.
+    s.env.ledger().with_mut(|l| l.timestamp = 6_000);
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &1),
+        Err(Ok(Error::DeadlineNotReached))
+    );
+
+    s.escrow.claim_refund(&id, &0);
+    assert_eq!(s.token.balance(&s.client), 9_600);
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Refunded
+    );
+    assert_invariant(&s, id);
+}
+
+#[test]
+fn late_submission_blocks_refund() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.env.ledger().with_mut(|l| l.timestamp = 6_000);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    // Even after the client rejects it, the delivery attempt is on record.
+    s.escrow.reject_submission(&id, &0);
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn cancel_rules() {
+    let s = setup();
+    // Unfunded: client may cancel.
+    let id = create_500(&s);
+    s.escrow.cancel_escrow(&id, &s.client);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Cancelled);
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+
+    // Funded: the client alone cannot pull funds back.
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0);
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &s.client),
+        Err(Ok(Error::Unauthorized))
+    );
+
+    // The freelancer can withdraw; unpaid milestones return to the client.
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.status, EscrowStatus::Cancelled);
+    assert_eq!(esc.released_amount, 100);
+    assert_eq!(esc.refunded_amount, 400);
+    assert_eq!(s.token.balance(&s.client), 10_000 - 100);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+    assert_invariant(&s, id);
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &s.freelancer),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+}
+
+#[test]
+fn escrows_are_isolated() {
+    let s = setup();
+    let a = create_500(&s);
+    let b = create_500(&s);
+    s.escrow.fund_escrow(&a);
+    s.escrow.fund_escrow(&b);
+    s.escrow.submit_milestone(&a, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&a, &0);
+    assert_eq!(s.escrow.get_escrow(&b).released_amount, 0);
+    assert_eq!(s.token.balance(&s.escrow.address), 900);
+}
+
+#[test]
+fn admin_manages_allowlist_only() {
+    let s = setup();
+    let e = &s.env;
+    let new_token = e
+        .register_stellar_asset_contract_v2(Address::generate(e))
+        .address();
+    assert!(!s.escrow.is_token_allowed(&new_token));
+    s.escrow.set_token_allowed(&new_token, &true);
+    assert_eq!(e.auths()[0].0, s.admin);
+    assert!(s.escrow.is_token_allowed(&new_token));
+
+    // Delisting does not affect existing escrows.
+    let id = create_500(&s);
+    s.escrow.set_token_allowed(&s.token.address, &false);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    s.escrow.approve_milestone(&id, &0);
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+/// Pseudo-random sequences of actions must always preserve
+/// funded == released + refunded + remaining, and the contract's token
+/// balance must equal the sum of all escrows' remaining amounts.
+#[test]
+fn accounting_invariant_random_sequences() {
+    for seed in 0u64..200 {
+        let s = setup();
+        let e = &s.env;
+        let mut rng = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let mut next = |n: u64| {
+            rng = rng
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
+            (rng >> 33) % n
+        };
+
+        let mut ids = std::vec::Vec::new();
+        for _ in 0..3 {
+            let count = 1 + next(4) as u32;
+            let mut list = vec![e];
+            for i in 0..count {
+                list.push_back(ms(
+                    e,
+                    "m",
+                    1 + next(300) as i128,
+                    if i % 2 == 0 { 2_000 } else { 0 },
+                ));
+            }
+            let id = s.escrow.create_escrow(
+                &s.client,
+                &s.freelancer,
+                &s.token.address,
+                &Some(s.arbiter.clone()),
+                &hash(e, 0),
+                &list,
+            );
+            let _ = s.escrow.try_fund_escrow(&id);
+            ids.push(id);
+        }
+
+        for step in 0..40 {
+            if step == 20 {
+                e.ledger().with_mut(|l| l.timestamp = 3_000);
+            }
+            let id = ids[next(ids.len() as u64) as usize];
+            let mi = next(5) as u32;
+            let _ = match next(8) {
+                0 => s
+                    .escrow
+                    .try_submit_milestone(&id, &mi, &hash(e, 1))
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                1 => s
+                    .escrow
+                    .try_approve_milestone(&id, &mi)
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                2 => s
+                    .escrow
+                    .try_reject_submission(&id, &mi)
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                3 => s
+                    .escrow
+                    .try_claim_refund(&id, &mi)
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                4 => s
+                    .escrow
+                    .try_raise_dispute(&id, &mi, &s.client)
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                5 => {
+                    let amt = next(301) as i128;
+                    s.escrow
+                        .try_resolve_dispute(&id, &mi, &s.arbiter, &amt)
+                        .map(|_| ())
+                        .map_err(|_| ())
+                }
+                6 => s
+                    .escrow
+                    .try_cancel_escrow(&id, &s.freelancer)
+                    .map(|_| ())
+                    .map_err(|_| ()),
+                _ => s
+                    .escrow
+                    .try_submit_milestone(&id, &mi, &hash(e, 2))
+                    .map(|_| ())
+                    .map_err(|_| ()),
+            };
+
+            let mut held = 0i128;
+            for id in &ids {
+                assert_invariant(&s, *id);
+                held += s.escrow.get_escrow(id).remaining();
+            }
+            assert_eq!(
+                s.token.balance(&s.escrow.address),
+                held,
+                "seed {seed} step {step}"
+            );
+            assert_eq!(
+                s.token.balance(&s.client) + s.token.balance(&s.freelancer) + held,
+                10_000,
+                "value conserved, seed {seed}"
+            );
+        }
+    }
+}
