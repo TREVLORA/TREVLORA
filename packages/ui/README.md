@@ -31,7 +31,7 @@ import { EscrowStatusBadge, MilestoneList, WalletButton } from "@trevlora/ui";
 
 ## Styling
 
-`styles.css` is plain CSS using `tv-` classes and a few custom properties (`--tv-accent`, `--tv-accent-text`, `--tv-border`, `--tv-muted`). Override them on `:root` to match your brand, or pass `className` to any component.
+`styles.css` is plain CSS using `tv-` classes and a few custom properties (`--tv-accent`, `--tv-accent-text`, `--tv-border`, `--tv-muted`). Override them on `:root` to match your brand, or pass `className` to any component. The Trevlora web app does exactly this: one line, `--tv-accent: #059669;`, makes the wallet button match its emerald theme.
 
 ## Development
 
