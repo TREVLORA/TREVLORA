@@ -64,3 +64,17 @@
 .tv-funds-paid { background: #10b981; }
 .tv-funds-refunded { background: #a78bfa; }
 .tv-funds-locked { background: #7dd3fc; }
+
+/* Dark theme: set data-theme="dark" on <html> (or any ancestor). */
+[data-theme="dark"] {
+  --tv-border: #334155;
+  --tv-muted: #94a3b8;
+}
+[data-theme="dark"] .tv-badge[data-tone="slate"] { --tv-bg: #1e293b; --tv-fg: #cbd5e1; --tv-ring: #334155; }
+[data-theme="dark"] .tv-badge[data-tone="blue"] { --tv-bg: #082f49; --tv-fg: #7dd3fc; --tv-ring: #075985; }
+[data-theme="dark"] .tv-badge[data-tone="amber"] { --tv-bg: #451a03; --tv-fg: #fcd34d; --tv-ring: #92400e; }
+[data-theme="dark"] .tv-badge[data-tone="emerald"] { --tv-bg: #022c22; --tv-fg: #6ee7b7; --tv-ring: #065f46; }
+[data-theme="dark"] .tv-badge[data-tone="rose"] { --tv-bg: #4c0519; --tv-fg: #fda4af; --tv-ring: #9f1239; }
+[data-theme="dark"] .tv-badge[data-tone="violet"] { --tv-bg: #2e1065; --tv-fg: #c4b5fd; --tv-ring: #5b21b6; }
+[data-theme="dark"] .tv-funds { background: #1e293b; }
+[data-theme="dark"] .tv-button[data-variant="ghost"] { color: #e2e8f0; }
