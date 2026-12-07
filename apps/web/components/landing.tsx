@@ -204,27 +204,75 @@ export function SilentClientSection() {
     ["Silence", "If none of that happens, the freelancer can claim payment on their own."],
   ];
   return (
-    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl bg-emerald-50 p-8 sm:p-12" threshold={0.2}>
-      <h2 id="silent-heading" className="text-2xl font-semibold tracking-tight">
-        What if the client goes quiet?
-      </h2>
-      <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
-        Clients choose a review period when they create the escrow, from 3 to 30 days or off, and the freelancer sees it before any work starts. It protects
-        freelancers from being stuck, and clients keep the final say until it ends.
-      </p>
-      <ol className="mt-8 grid gap-6 sm:grid-cols-3 sm:gap-8">
-        {steps.map(([title, body], i) => (
-          <Reveal as="li" key={title} className="flex gap-3" delay={300 + i * 200} threshold={0.2}>
-            <span className="grid size-6 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-emerald-700">{i + 1}</span>
-            <div>
-              <p className="text-sm font-medium">{title}</p>
-              <p className="mt-0.5 text-sm text-slate-600">{body}</p>
-            </div>
-          </Reveal>
-        ))}
+    <Reveal
+      as="section"
+      aria-labelledby="silent-heading"
+      className="overflow-hidden rounded-3xl border border-emerald-100 bg-gradient-to-br from-emerald-50 via-white to-white p-6 sm:p-12"
+      threshold={0.2}
+    >
+      <div className="flex items-start gap-4">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-sm">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="13" r="8" />
+            <path d="M12 9v4l2.5 2M9 3h6" />
+          </svg>
+        </span>
+        <div>
+          <h2 id="silent-heading" className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            What if the client goes quiet?
+          </h2>
+          <p className="mt-3 max-w-2xl text-base leading-relaxed text-slate-600">
+            Clients choose a review period when they create the escrow, from 3 to 30 days or off, and the freelancer sees it before any work starts. It protects
+            freelancers from being stuck, and clients keep the final say until it ends.
+          </p>
+        </div>
+      </div>
+
+      <ol className="mt-10 grid gap-4 sm:grid-cols-3 sm:gap-6">
+        {steps.map(([title, body], i) => {
+          const last = i === steps.length - 1;
+          return (
+            <Reveal
+              as="li"
+              key={title}
+              className={`relative rounded-2xl border p-5 ${last ? "border-emerald-600 bg-emerald-600 text-white shadow-md" : "border-slate-200 bg-white shadow-sm"}`}
+              delay={300 + i * 200}
+              threshold={0.2}
+            >
+              <span
+                className={`grid size-7 place-items-center rounded-full text-xs font-semibold ${last ? "bg-white text-emerald-700" : "bg-emerald-50 text-emerald-700"}`}
+              >
+                {i + 1}
+              </span>
+              <p className="mt-3 text-base font-semibold">{title}</p>
+              <p className={`mt-1 text-sm leading-relaxed ${last ? "text-emerald-50" : "text-slate-600"}`}>{body}</p>
+              {!last && (
+                <svg
+                  aria-hidden="true"
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  className="absolute -bottom-3.5 left-1/2 hidden -translate-x-1/2 rotate-90 text-emerald-600 max-sm:block sm:-right-5 sm:bottom-auto sm:left-auto sm:top-1/2 sm:block sm:-translate-y-1/2 sm:translate-x-0 sm:rotate-0"
+                >
+                  <path d="M5 12h14m-6-6 6 6-6 6" />
+                </svg>
+              )}
+            </Reveal>
+          );
+        })}
       </ol>
-      <p className="mt-8 text-xs text-slate-500">
-        A dispute freezes the milestone, and resubmitting restarts the clock. With the review period off, payment always needs the client.
+
+      <p className="mt-8 flex gap-2.5 rounded-xl bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-600">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="mt-px shrink-0 text-slate-400">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 8h.01" />
+        </svg>
+        <span>A dispute freezes the milestone, and resubmitting restarts the clock. With the review period off, payment always needs the client.</span>
       </p>
     </Reveal>
   );
