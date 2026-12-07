@@ -13,6 +13,7 @@ export function Reveal({
   className,
   threshold = 0.3,
   delay = 0,
+  "aria-labelledby": labelledBy,
   children,
 }: {
   as?: ElementType;
@@ -20,6 +21,8 @@ export function Reveal({
   threshold?: number;
   /** Milliseconds to wait after becoming visible. Stagger siblings with index * 100. */
   delay?: number;
+  /** Forwarded, so a revealed <section> keeps its accessible name. */
+  "aria-labelledby"?: string;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement | null>(null);
@@ -50,6 +53,7 @@ export function Reveal({
     <Tag
       ref={ref}
       className={className ? `reveal ${className}` : "reveal"}
+      aria-labelledby={labelledBy}
       data-in={shown ? "" : undefined}
       style={delay ? { transitionDelay: `${delay}ms` } : undefined}
     >

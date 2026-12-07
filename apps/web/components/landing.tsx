@@ -139,7 +139,7 @@ export function SilentClientSection() {
     ["Silence", "If none of that happens, the freelancer can claim payment on their own."],
   ];
   return (
-    <section aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+    <Reveal as="section" aria-labelledby="silent-heading" className="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8" threshold={0.2}>
       <h2 id="silent-heading" className="text-xl font-semibold tracking-tight">
         What if the client goes quiet?
       </h2>
@@ -149,19 +149,19 @@ export function SilentClientSection() {
       </p>
       <ol className="mt-5 grid gap-4 sm:grid-cols-3">
         {steps.map(([title, body], i) => (
-          <li key={title} className="flex gap-3">
+          <Reveal as="li" key={title} className="flex gap-3" delay={300 + i * 200} threshold={0.2}>
             <span className="grid size-6 shrink-0 place-items-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700">{i + 1}</span>
             <div>
               <p className="text-sm font-medium">{title}</p>
               <p className="mt-0.5 text-sm text-slate-600">{body}</p>
             </div>
-          </li>
+          </Reveal>
         ))}
       </ol>
       <p className="mt-5 text-xs text-slate-500">
         A dispute freezes the milestone, and resubmitting restarts the clock. With the review period off, payment always needs the client.
       </p>
-    </section>
+    </Reveal>
   );
 }
 
