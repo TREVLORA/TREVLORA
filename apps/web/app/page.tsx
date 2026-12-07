@@ -6,6 +6,7 @@ import { useWallet } from "@/lib/wallet";
 import { tokenSymbol } from "@/lib/config";
 import { hasDispute, pendingActions } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
+import { Reveal } from "@/components/reveal";
 import { FaqSection, HowItWorks, RecentEscrows, RolesSection, SilentClientSection } from "@/components/landing";
 import { Button, ButtonLink, Card, Spinner, cx } from "@/components/ui";
 import { errorText, useToast } from "@/components/toast";
@@ -50,11 +51,13 @@ function Landing() {
           ["Non-custodial", "Funds can only ever go to the client or the freelancer. The contract admin can't move them."],
           ["Fair disputes", "Disputes freeze a milestone. Each side can only settle against themselves, unless you agree on an arbiter."],
           ["No surprise refunds", "Deadlines never trigger payouts on their own. A client can reclaim only work that was never delivered."],
-        ].map(([t, b]) => (
-          <Card key={t}>
-            <p className="font-medium">{t}</p>
-            <p className="mt-1 text-sm text-slate-600">{b}</p>
-          </Card>
+        ].map(([t, b], i) => (
+          <Reveal key={t} className="h-full" delay={i * 120}>
+            <Card className="h-full">
+              <p className="font-medium">{t}</p>
+              <p className="mt-1 text-sm text-slate-600">{b}</p>
+            </Card>
+          </Reveal>
         ))}
       </section>
 
