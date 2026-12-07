@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import type { EscrowView, MilestoneView } from "@trevlora/sdk";
+import { claimableAt, deadlinePassed, hasDispute, pendingActions, percent, reviewPeriodLabel, roleOf, timeUntil } from "./escrow-logic";
+
+const CLIENT = "GCLIENT";
+const FREELANCER = "GFREELANCER";
+const ARBITER = "GARBITER";
+const DAY = 86_400;
+const T0 = new Date("2027-01-10T12:00:00Z");
+
+const ms = (over: Partial<MilestoneView> = {}): MilestoneView => ({
+  index: 0, title: "Design", amount: "100", deadline: null, status: "Pending",
+  submission: null, submittedAt: null, disputedBy: null, ...over,
+});
+const escrow = (over: Partial<EscrowView> = {}, milestones: MilestoneView[] = [ms()]): EscrowView => ({
+  id: 1n, client: CLIENT, freelancer: FREELANCER, arbiter: ARBITER, token: "C", termsHash: "00",
+  reviewPeriod: 0, totalAmount: "100", fundedAmount: "100", releasedAmount: "0", refundedAmount: "0",
+  remainingAmount: "100", status: "Funded", createdAt: T0, milestones, ...over,
+});
+
+describe("roleOf", () => {
+  it("identifies each party, and everyone else as a viewer", () => {
+    const e = escrow();
+    expect(roleOf(e, CLIENT)).toBe("client");
+    expect(roleOf(e, FREELANCER)).toBe("freelancer");
+    expect(roleOf(e, ARBITER)).toBe("arbiter");
+    expect(roleOf(e, "GSTRANGER")).toBe("viewer");
+    expect(roleOf(e, null)).toBe("viewer");
+  });
+  it("never treats a missing arbiter as matching", () => {
+    expect(roleOf(escrow({ arbiter: null }), "null")).toBe("viewer");
+  });
+});
+
+describe("pendingActions", () => {
+  it("asks the client to fund a new escrow", () => {
+    expect(pendingActions(escrow({ status: "Created" }), CLIENT)).toEqual(["Fund the escrow"]);
+    expect(pendingActions(escrow({ status: "Created" }), FREELANCER)).toEqual([]);
+  });
+  it("asks the freelancer to deliver and the client to review", () => {
+    expect(pendingActions(escrow(), FREELANCER)).toEqual(['Deliver "Design"']);
+    const submitted = escrow({}, [ms({ status: "Submitted", submittedAt: T0 })]);
+    expect(pendingActions(submitted, CLIENT)).toEqual(['Review "Design"']);
+    expect(pendingActions(submitted, FREELANCER)).toEqual([]);
+  });
+  it("flags disputes for the parties but not for viewers", () => {
+    const e = escrow({}, [ms({ status: "Disputed" })]);
+    expect(pendingActions(e, CLIENT)).toEqual(['Resolve dispute on "Design"']);
+    expect(pendingActions(e, null)).toEqual([]);
+  });
+  it("tells the freelancer when payment can be claimed after the review period", () => {
+    const e = escrow({ reviewPeriod: 7 * DAY }, [ms({ status: "Submitted", submittedAt: T0 })]);
+    expect(pendingActions(e, FREELANCER, new Date(T0.getTime() + 7 * DAY * 1000 - 1000))).toEqual([]);
+    expect(pendingActions(e, FREELANCER, new Date(T0.getTime() + 7 * DAY * 1000))).toEqual(['Claim payment for "Design"']);
+    // The client still just sees a review request.
+    expect(pendingActions(e, CLIENT, new Date(T0.getTime() + 9 * DAY * 1000))).toEqual(['Review "Design"']);
+  });
+  it("has nothing to do on finished escrows", () => {
+    expect(pendingActions(escrow({ status: "Completed" }, [ms({ status: "Released" })]), CLIENT)).toEqual([]);
+  });
+});
+
+describe("reviewPeriodLabel", () => {
+  it("uses the largest unit that divides evenly", () => {
+    expect(reviewPeriodLabel(0)).toBe("Off");
+    expect(reviewPeriodLabel(DAY)).toBe("1 day");
+    expect(reviewPeriodLabel(14 * DAY)).toBe("14 days");
+    expect(reviewPeriodLabel(36 * 3600)).toBe("36 hours");
+    expect(reviewPeriodLabel(90 * 60)).toBe("90 minutes");
+    expect(reviewPeriodLabel(45)).toBe("45 seconds");
+  });
+});
+
+describe("timeUntil", () => {
+  const now = new Date("2027-01-10T12:00:00Z");
+  const after = (s: number) => new Date(now.getTime() + s * 1000);
+  it("rounds to the nearest sensible unit", () => {
+    expect(timeUntil(after(3 * DAY), now)).toBe("in 3 days");
+    expect(timeUntil(after(5 * 3600), now)).toBe("in 5 hours");
+    expect(timeUntil(after(12 * 60), now)).toBe("in 12 minutes");
+    expect(timeUntil(after(30), now)).toBe("in 30 seconds");
+    expect(timeUntil(after(DAY), now)).toBe("in 1 day");
+  });
+  it("says now once the time has come", () => {
+    expect(timeUntil(after(0), now)).toBe("now");
+    expect(timeUntil(after(-500), now)).toBe("now");
+  });
+});
+
+describe("claimableAt", () => {
+  it("is only set for submitted milestones on escrows with a review period", () => {
+    const m = ms({ status: "Submitted", submittedAt: T0 });
+    expect(claimableAt(escrow({ reviewPeriod: DAY }, [m]), m)).toEqual(new Date(T0.getTime() + DAY * 1000));
+    expect(claimableAt(escrow({ reviewPeriod: 0 }, [m]), m)).toBeNull();
+    expect(claimableAt(escrow({ reviewPeriod: DAY }), ms())).toBeNull();
+  });
+});
+
+describe("helpers", () => {
+  it("detects disputes", () => {
+    expect(hasDispute(escrow())).toBe(false);
+    expect(hasDispute(escrow({}, [ms({ status: "Disputed" })]))).toBe(true);
+  });
+  it("computes percentages safely", () => {
+    expect(percent("50", "200")).toBe(25);
+    expect(percent("300", "200")).toBe(100);
+    expect(percent("5", "0")).toBe(0);
+  });
+  it("checks deadlines against the clock", () => {
+    const m = ms({ deadline: new Date("2027-01-01") });
+    expect(deadlinePassed(m, new Date("2027-02-01").getTime())).toBe(true);
+    expect(deadlinePassed(m, new Date("2026-12-01").getTime())).toBe(false);
+    expect(deadlinePassed(ms(), Date.now())).toBe(false);
+  });
+});
