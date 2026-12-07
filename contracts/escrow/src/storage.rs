@@ -11,6 +11,7 @@ const BUMP_AMOUNT: u32 = 120 * DAY_IN_LEDGERS;
 #[derive(Clone)]
 pub enum DataKey {
     Admin,
+    PendingAdmin,
     NextId,
     AllowedToken(Address),
     Escrow(u64),
@@ -78,4 +79,16 @@ pub fn save_escrow(env: &Env, escrow: &Escrow) {
     env.storage()
         .persistent()
         .extend_ttl(&key, BUMP_THRESHOLD, BUMP_AMOUNT);
+}
+
+pub fn get_pending_admin(env: &Env) -> Option<Address> {
+    env.storage().instance().get(&DataKey::PendingAdmin)
+}
+
+pub fn set_pending_admin(env: &Env, admin: &Address) {
+    env.storage().instance().set(&DataKey::PendingAdmin, admin);
+}
+
+pub fn clear_pending_admin(env: &Env) {
+    env.storage().instance().remove(&DataKey::PendingAdmin);
 }

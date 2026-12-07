@@ -4,6 +4,10 @@ use soroban_sdk::{contracttype, Address, BytesN, String, Vec};
 /// single storage entry with bounded read/write cost.
 pub const MAX_MILESTONES: u32 = 20;
 
+/// Longest allowed milestone title, in bytes. Keeps an escrow's single storage
+/// entry well inside Soroban's size limits.
+pub const MAX_TITLE_BYTES: u32 = 128;
+
 /// Longest allowed review period: 90 days, in seconds.
 pub const MAX_REVIEW_PERIOD: u64 = 90 * 24 * 60 * 60;
 

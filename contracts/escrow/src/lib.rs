@@ -58,11 +58,28 @@ impl TrevloraEscrow {
         get_admin(&env)
     }
 
-    pub fn set_admin(env: Env, new_admin: Address) {
-        let admin = get_admin(&env);
-        admin.require_auth();
-        set_admin(&env, &new_admin);
+    /// Start handing the admin role to `new_admin`. Nothing changes until that
+    /// account calls `accept_admin`, so a mistyped address cannot lock the
+    /// allowlist. Calling it again replaces the pending address.
+    pub fn propose_admin(env: Env, new_admin: Address) {
+        get_admin(&env).require_auth();
+        set_pending_admin(&env, &new_admin);
         bump_instance(&env);
+    }
+
+    /// Complete a handover started with `propose_admin`. Signed by the proposed admin.
+    pub fn accept_admin(env: Env) -> Result<(), Error> {
+        let pending = get_pending_admin(&env).ok_or(Error::NoPendingAdmin)?;
+        pending.require_auth();
+        set_admin(&env, &pending);
+        clear_pending_admin(&env);
+        bump_instance(&env);
+        Ok(())
+    }
+
+    /// The address a handover is waiting on, if any.
+    pub fn pending_admin(env: Env) -> Option<Address> {
+        get_pending_admin(&env)
     }
 
     /// Allow or disallow a token for **new** escrows. Existing escrows are
@@ -118,6 +135,9 @@ impl TrevloraEscrow {
         let mut total: i128 = 0;
         let mut stored: Vec<Milestone> = Vec::new(&env);
         for m in milestones.iter() {
+            if m.title.is_empty() || m.title.len() > MAX_TITLE_BYTES {
+                return Err(Error::InvalidMilestoneTitle);
+            }
             if m.amount <= 0 {
                 return Err(Error::InvalidAmount);
             }
@@ -240,6 +260,10 @@ impl TrevloraEscrow {
             return Err(Error::InvalidMilestoneState);
         }
         m.status = MilestoneStatus::Pending;
+        // Forget the rejected delivery, so that a milestone nobody ever
+        // delivered acceptably can still be refunded after its deadline.
+        m.submission = None;
+        m.submitted_at = 0;
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
 
@@ -252,17 +276,31 @@ impl TrevloraEscrow {
     }
 
     /// Client approves a submitted milestone; its amount is paid to the
-    /// freelancer in the same transaction.
-    pub fn approve_milestone(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+    /// freelancer in the same transaction. `expected_submission` is the
+    /// delivery the client reviewed: if the freelancer replaced it in the
+    /// meantime the call fails with `SubmissionMismatch` instead of paying for
+    /// work the client never saw.
+    pub fn approve_milestone(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        expected_submission: BytesN<32>,
+    ) -> Result<(), Error> {
         let mut escrow = load_funded(&env, escrow_id)?;
         escrow.client.require_auth();
+        check_submission(&escrow, milestone, &expected_submission)?;
         release_milestone(&env, &mut escrow, milestone)
     }
 
     /// Freelancer claims payment for a submitted milestone once the escrow's
     /// review period has passed without the client approving, rejecting or
     /// disputing it. Only works if the client set a review period at creation.
-    pub fn claim_auto_approval(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+    pub fn claim_auto_approval(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        expected_submission: BytesN<32>,
+    ) -> Result<(), Error> {
         let mut escrow = load_funded(&env, escrow_id)?;
         escrow.freelancer.require_auth();
         if escrow.review_period == 0 {
@@ -272,6 +310,7 @@ impl TrevloraEscrow {
         if m.status != MilestoneStatus::Submitted {
             return Err(Error::InvalidMilestoneState);
         }
+        check_submission(&escrow, milestone, &expected_submission)?;
         let due = m
             .submitted_at
             .checked_add(escrow.review_period)
@@ -498,6 +537,15 @@ fn load_funded(env: &Env, escrow_id: u64) -> Result<Escrow, Error> {
 
 fn get_milestone(escrow: &Escrow, index: u32) -> Result<Milestone, Error> {
     escrow.milestones.get(index).ok_or(Error::MilestoneNotFound)
+}
+
+/// Fail unless `expected` is the milestone's current submission.
+fn check_submission(escrow: &Escrow, milestone: u32, expected: &BytesN<32>) -> Result<(), Error> {
+    let m = get_milestone(escrow, milestone)?;
+    if m.status == MilestoneStatus::Submitted && m.submission.as_ref() != Some(expected) {
+        return Err(Error::SubmissionMismatch);
+    }
+    Ok(())
 }
 
 /// Transfer `amount` out of the escrow, updating its accounting. Refuses to

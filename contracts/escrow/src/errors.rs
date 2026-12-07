@@ -37,4 +37,10 @@ pub enum Error {
     AutoApprovalDisabled = 15,
     /// The client's review period for this submission has not ended yet.
     ReviewPeriodNotElapsed = 16,
+    /// The submission named by the caller is not the milestone's current one.
+    SubmissionMismatch = 17,
+    /// A milestone title is empty or longer than `MAX_TITLE_BYTES`.
+    InvalidMilestoneTitle = 18,
+    /// There is no pending admin handover to accept.
+    NoPendingAdmin = 19,
 }
