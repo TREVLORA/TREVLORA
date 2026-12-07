@@ -236,3 +236,34 @@ describe("access control", () => {
     expect(bad.headers.get("access-control-allow-origin")).toBeNull();
   });
 });
+
+describe("rate limiting", () => {
+  it("limits sign-in attempts per IP and says when to retry", async () => {
+    app = createApp({
+      db, chain, auth, contractId: CONTRACT, allowedOrigins: [],
+      authLimit: { limit: 2, windowMs: 60_000 }, trustProxy: true,
+    });
+    const from = (ip: string) => app.request(`/auth/challenge?account=${client.publicKey()}`, { headers: { "X-Forwarded-For": ip } });
+    expect((await from("1.1.1.1")).status).toBe(200);
+    expect((await from("1.1.1.1")).status).toBe(200);
+    const limited = await from("1.1.1.1");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBeTruthy();
+    expect((await from("2.2.2.2")).status).toBe(200); // another address is unaffected
+  });
+
+  it("limits uploads per wallet, not per IP", async () => {
+    app = createApp({
+      db, chain, auth, contractId: CONTRACT, allowedOrigins: [],
+      uploadLimit: { limit: 2, windowMs: 60_000 }, authLimit: { limit: 0, windowMs: 1000 },
+    });
+    const clientToken = await login(client);
+    const freelancerToken = await login(freelancer);
+    const put = (t: string) => call("/escrows/1/terms", t, "PUT", { content: TERMS });
+    expect((await put(clientToken)).status).toBe(200);
+    expect((await put(clientToken)).status).toBe(200);
+    expect((await put(clientToken)).status).toBe(429);
+    // The freelancer is a different wallet, so it is not throttled (and gets a normal 403).
+    expect((await put(freelancerToken)).status).toBe(403);
+  });
+});

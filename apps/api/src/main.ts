@@ -12,6 +12,9 @@ const app = createApp({
   auth: cfg.auth,
   contractId: cfg.contractId,
   allowedOrigins: cfg.allowedOrigins,
+  authLimit: cfg.authLimit,
+  uploadLimit: cfg.uploadLimit,
+  trustProxy: cfg.trustProxy,
 });
 
 serve({ fetch: app.fetch, port: cfg.port }, (info) => {

@@ -21,3 +21,16 @@ describe("loadConfig", () => {
     expect(loadConfig({}).auth.homeDomain).toBe("localhost");
   });
 });
+
+describe("rate limit settings", () => {
+  it("has defaults and can be configured", () => {
+    const d = loadConfig({});
+    expect(d.authLimit).toEqual({ limit: 30, windowMs: 60_000 });
+    expect(d.uploadLimit).toEqual({ limit: 20, windowMs: 60_000 });
+    expect(d.trustProxy).toBe(false);
+    const c = loadConfig({ AUTH_RATE_LIMIT: "5", UPLOAD_RATE_LIMIT: "0", RATE_LIMIT_WINDOW: "10", TRUST_PROXY: "true" });
+    expect(c.authLimit).toEqual({ limit: 5, windowMs: 10_000 });
+    expect(c.uploadLimit.limit).toBe(0);
+    expect(c.trustProxy).toBe(true);
+  });
+});

@@ -26,7 +26,14 @@ export function loadConfig(env = process.env) {
     tokenSecret,
     tokenTtl: Number(env.TOKEN_TTL ?? 3600),
   };
+  const limit = (limitVar: string, fallback: number, windowVar: string) => ({
+    limit: Number(env[limitVar] ?? fallback),
+    windowMs: Number(env[windowVar] ?? 60) * 1000,
+  });
   return {
+    authLimit: limit("AUTH_RATE_LIMIT", 30, "RATE_LIMIT_WINDOW"),
+    uploadLimit: limit("UPLOAD_RATE_LIMIT", 20, "RATE_LIMIT_WINDOW"),
+    trustProxy: env.TRUST_PROXY === "true",
     port: Number(env.PORT ?? 8787),
     databaseUrl: env.DATABASE_URL,
     contractId: env.TREVLORA_CONTRACT_ID ?? DEFAULT_CONTRACT,

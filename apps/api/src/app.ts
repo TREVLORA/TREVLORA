@@ -5,6 +5,7 @@ import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfi
 import type { ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
+import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.js";
 
 export const MAX_TERMS_BYTES = 50_000;
 export const MAX_DELIVERY_BYTES = 10_000;
@@ -15,6 +16,12 @@ export interface AppDeps {
   auth: AuthConfig;
   contractId: string;
   allowedOrigins: string[];
+  /** Per-IP limit on the sign-in endpoints. Default 30 per minute; limit 0 disables. */
+  authLimit?: RateLimit;
+  /** Per-wallet limit on document uploads. Default 20 per minute; limit 0 disables. */
+  uploadLimit?: RateLimit;
+  /** Believe X-Forwarded-For. Only enable behind a proxy that sets it. */
+  trustProxy?: boolean;
 }
 
 type Env = { Variables: { account: string } };
@@ -32,17 +39,26 @@ export function createApp(deps: AppDeps) {
     }),
   );
 
+  const byIp = rateLimit(
+    createLimiter(deps.authLimit ?? { limit: 30, windowMs: 60_000 }),
+    (c) => clientIp(c, deps.trustProxy ?? false),
+  );
+  const byWallet = rateLimit(
+    createLimiter(deps.uploadLimit ?? { limit: 20, windowMs: 60_000 }),
+    (c) => (c as Context<Env>).get("account"),
+  );
+
   app.get("/health", (c) => c.json({ ok: true, contractId }));
 
   // ---- SEP-10 wallet sign-in ------------------------------------------------
 
-  app.get("/auth/challenge", (c) => {
+  app.get("/auth/challenge", byIp, (c) => {
     const account = c.req.query("account") ?? "";
     if (!StrKey.isValidEd25519PublicKey(account)) return c.json({ error: "Invalid Stellar account" }, 400);
     return c.json({ transaction: createChallenge(auth, account), network_passphrase: auth.networkPassphrase });
   });
 
-  app.post("/auth/token", async (c) => {
+  app.post("/auth/token", byIp, async (c) => {
     const body = await c.req.json<{ transaction?: string }>().catch(() => ({}) as { transaction?: string });
     if (!body.transaction) return c.json({ error: "Missing transaction" }, 400);
     try {
@@ -87,7 +103,7 @@ export function createApp(deps: AppDeps) {
   const hex = async (content: string) => (await sha256(content)).toString("hex");
 
   // Store the agreement text. Only the client, and only if it matches the on-chain hash.
-  app.put("/escrows/:id/terms", guard, async (c) => {
+  app.put("/escrows/:id/terms", guard, byWallet, async (c) => {
     const ctx = await load(c);
     if (ctx instanceof Response) return ctx;
     if (ctx.role !== "client") return c.json({ error: "Only the client can upload the terms" }, 403);
@@ -106,7 +122,7 @@ export function createApp(deps: AppDeps) {
   });
 
   // Store a delivery. Only the freelancer, and only if it matches the milestone's on-chain submission.
-  app.put("/escrows/:id/milestones/:milestone/delivery", guard, async (c) => {
+  app.put("/escrows/:id/milestones/:milestone/delivery", guard, byWallet, async (c) => {
     const ctx = await load(c);
     if (ctx instanceof Response) return ctx;
     if (ctx.role !== "freelancer") return c.json({ error: "Only the freelancer can upload deliveries" }, 403);
