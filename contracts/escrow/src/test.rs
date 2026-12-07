@@ -1004,3 +1004,30 @@ fn unknown_escrow_ids_are_rejected_everywhere() {
         Err(Ok(Error::EscrowNotFound))
     );
 }
+
+#[test]
+fn milestone_index_out_of_range_is_rejected() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(
+        s.escrow.try_get_milestone(&id, &3),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &3, &hash(&s.env, 1)),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &3),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_reject_submission(&id, &3),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+    assert_eq!(
+        s.escrow.try_claim_refund(&id, &u32::MAX),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+}
