@@ -7,7 +7,7 @@
 | Actor | Can | Cannot |
 |---|---|---|
 | Client | Fund, approve, reject a submission, reclaim undelivered milestones after their deadline, raise a dispute, concede a dispute (pay in full), cancel before funding | Cancel after funding, reclaim a milestone the freelancer submitted, touch other escrows |
-| Freelancer | Submit, raise a dispute, concede a dispute (refund in full), withdraw from the job (refunds unpaid milestones) | Approve their own work, take more than an approved milestone |
+| Freelancer | Submit, raise a dispute, concede a dispute (refund in full), withdraw from the job (refunds unpaid milestones), claim payment after the client's review period (if one was set) | Approve their own work, take more than an approved milestone |
 | Arbiter (optional, fixed at creation) | Split a **disputed** milestone between client and freelancer | Act on milestones that are not disputed, send funds to anyone else, act on other escrows |
 | Admin | Edit the token allowlist for new escrows, hand over the admin role | Move, freeze or redirect any escrowed funds, change existing escrows, upgrade the contract |
 
@@ -20,11 +20,13 @@
 5. Funding checks the contract's actual balance change, so fee-on-transfer or misbehaving tokens are rejected (`TransferMismatch`).
 6. Only allowlisted tokens are accepted. Delisting a token never affects escrows that already use it.
 7. Deadlines never trigger payouts by themselves. A refund needs the client's signature, a passed deadline, and no delivery ever submitted.
-8. Arithmetic overflow is checked (`checked_add`), and release builds keep `overflow-checks = true`.
+8. Auto-approval only pays a `Submitted`, undisputed milestone after `submitted_at + review_period`, and only with the freelancer's signature. A rejection or resubmission restarts the clock.
+9. Arithmetic overflow is checked (`checked_add`), and release builds keep `overflow-checks = true`.
 
 ## Known limitations
 
-- **Client inactivity.** If the client never reviews a submitted milestone, the freelancer can raise a dispute. Without an arbiter, the funds stay locked until one party concedes. A review-period auto-approval is on the roadmap.
+- **Client inactivity.** If the client never reviews a submitted milestone, the freelancer can claim payment after the review period, *if the client set one at creation*. With no review period, or if the client disputes, funds stay locked until a party concedes or the arbiter rules.
+- **Auto-approval needs vigilance.** A client who sets a review period must review (approve, reject or dispute) within it. Use a period long enough to be realistic.
 - **Arbiter trust.** An arbiter can split a disputed milestone however it decides. Choose one both sides trust, or leave it out.
 - **Off-chain terms.** The contract stores only hashes of the agreement and deliveries. The document service (`apps/api`) stores the text. It only accepts text matching the on-chain hash and shows it only to the escrow's parties, and clients re-check every hash, so it can't alter a document unnoticed. It **can read** them, though: they are not end-to-end encrypted. Keep sensitive material out of terms and deliveries, and keep your own copy of the originals.
 - **Storage TTL.** Escrows untouched for about 120 days need their TTL extended or restored.

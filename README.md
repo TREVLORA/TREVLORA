@@ -54,6 +54,7 @@ It is built as reusable infrastructure rather than another marketplace: the cont
 | 🎯 **Milestone payments** | Up to 20 milestones per escrow, each with its own amount and optional deadline. Approving one pays it instantly. |
 | ⚖️ **Disputes that can't be abused** | A dispute freezes a milestone. Each side can only settle *against themselves* by conceding, unless both agreed on an arbiter up front, who can split the amount. |
 | ⏱️ **No surprise refunds** | Deadlines never trigger payouts on their own. A client can reclaim a milestone only if its deadline passed **and** nothing was ever delivered. |
+| 🕐 **Protection from silent clients** | A client can set a review period. If they neither respond nor dispute within it, the freelancer can claim payment. |
 | 🔍 **Verifiable on-chain** | Every step is a public Stellar transaction. Anyone can look up an escrow with no wallet. |
 | 📄 **Private terms and deliveries** | The agreement text and delivery links are stored off-chain, readable only by the parties, and checked against on-chain hashes so they can't be quietly altered. |
 | 🧰 **Developer SDK** | A typed TypeScript client, generated from the contract so it can't drift. |
@@ -111,6 +112,7 @@ stateDiagram-v2
 | Fund the escrow | ✅ | | | |
 | Submit a delivery | | ✅ | | |
 | Approve or request changes | ✅ | | | |
+| Claim payment after the review period | | ✅ | | |
 | Reclaim an undelivered, overdue milestone | ✅ | | | |
 | Raise a dispute | ✅ | ✅ | | |
 | Settle a dispute | pay in full | refund in full | any split | |
@@ -329,7 +331,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Web app: dashboard, create, workspace, disputes, public verification, on-chain history
 - [x] Document service with wallet sign-in and on-chain hash checks
 - [x] Testnet deployment and an end-to-end example
-- [ ] Review period with auto-approval when a client goes silent
+- [x] Review period with auto-approval when a client goes silent
 - [ ] Event indexer and history API (RPC keeps about 7 days of events)
 - [ ] Optional end-to-end encryption for stored documents
 - [ ] Reusable React components
