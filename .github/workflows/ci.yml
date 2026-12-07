@@ -93,3 +93,11 @@ jobs:
       - run: pnpm --filter @trevlora/api typecheck
       - run: pnpm --filter @trevlora/api test
       - run: pnpm --filter @trevlora/api build
+
+  docker:
+    name: Docker images
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f apps/api/Dockerfile -t trevlora-api .
+      - run: docker build -f apps/web/Dockerfile -t trevlora-web .
