@@ -71,6 +71,11 @@ describe("clientIp", () => {
   };
   it("ignores X-Forwarded-For unless the proxy is trusted", async () => {
     expect(await ip({ "X-Forwarded-For": "9.9.9.9" }, false)).toBe("unknown");
-    expect(await ip({ "X-Forwarded-For": "9.9.9.9, 10.0.0.1" }, true)).toBe("9.9.9.9");
+    expect(await ip({ "X-Forwarded-For": "9.9.9.9, 10.0.0.1" }, true)).toBe("10.0.0.1");
+  });
+
+  it("uses the address the proxy appended, so an invented one can't dodge the limit", async () => {
+    expect(await ip({ "X-Forwarded-For": "1.1.1.1, 2.2.2.2, 203.0.113.7" }, true)).toBe("203.0.113.7");
+    expect(await ip({ "X-Forwarded-For": "203.0.113.7" }, true)).toBe("203.0.113.7");
   });
 });

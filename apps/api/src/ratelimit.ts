@@ -34,10 +34,15 @@ export function createLimiter({ limit, windowMs }: RateLimit, now: () => number 
   };
 }
 
-/** The caller's address. Forwarding headers are believed only when `trustProxy` is set. */
+/**
+ * The caller's address. Forwarding headers are believed only when `trustProxy` is set.
+ * A proxy appends the address it saw to the end of `X-Forwarded-For`, while everything
+ * before it is whatever the caller sent. So the last entry is the one to trust, and
+ * reading the first would let a caller dodge the limit by inventing addresses.
+ */
 export function clientIp(c: Context, trustProxy: boolean): string {
   if (trustProxy) {
-    const forwarded = c.req.header("X-Forwarded-For")?.split(",")[0]?.trim();
+    const forwarded = c.req.header("X-Forwarded-For")?.split(",").at(-1)?.trim();
     if (forwarded) return forwarded;
   }
   try {
