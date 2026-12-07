@@ -22,6 +22,19 @@
              └─────────────────────────────┘
 ```
 
+## Components
+
+| Component | Path | Role | Holds funds or keys? |
+|---|---|---|---|
+| Escrow contract | `contracts/escrow` | Escrows, milestones, payouts, disputes, auto-approval | Funds, under the contract's rules |
+| SDK | `packages/sdk` | Typed contract client, event reader, document client | No |
+| UI components | `packages/ui` | React badges, wallet button, milestone list | No |
+| CLI | `packages/cli` | Read-only inspector: `get`, `list`, `events`, `hash` | No |
+| Web app | `apps/web` | Dashboard, create, review, disputes, public verification | No. The user's wallet signs |
+| Document service | `apps/api` | Stores terms and delivery text, checked against on-chain hashes. Rate limited | No keys that touch funds. Its sign-in key only signs login challenges |
+
+The document service sits beside the diagram above: the web app and SDK call it over HTTPS for text, and read everything about money from the contract.
+
 **Principles**
 
 - **The contract is the only source of truth for money.** Off-chain components such as the indexer, the database and the UI are caches and conveniences. You can rebuild them from contract events.
