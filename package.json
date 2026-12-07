@@ -9,6 +9,12 @@
     "typecheck": "pnpm -r typecheck",
     "contract:build": "stellar contract build --package trevlora-escrow",
     "contract:test": "cargo test -p trevlora-escrow",
-    "bindings": "./scripts/gen-bindings.sh"
+    "bindings": "./scripts/gen-bindings.sh",
+    "lint": "pnpm -r --if-present lint",
+    "contract:fmt": "cargo fmt --all -- --check",
+    "contract:lint": "cargo clippy -p trevlora-escrow --all-targets -- -D warnings"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
