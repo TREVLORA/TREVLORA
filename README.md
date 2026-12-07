@@ -177,6 +177,8 @@ pnpm --filter @trevlora/api dev    # document service  → http://localhost:8787
 pnpm --filter @trevlora/web dev    # web app           → http://localhost:3000
 ```
 
+Prefer containers? `docker compose up --build` starts PostgreSQL, the document service and the web app together (web on :3000, API on :8787).
+
 Open the app, connect a wallet set to Testnet (get free test XLM from [Friendbot](https://lab.stellar.org/account/fund)), and create an escrow. The app uses the Testnet contract above by default, and the API needs no database setup in development.
 
 <details>
