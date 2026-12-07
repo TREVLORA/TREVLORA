@@ -568,6 +568,7 @@ fn admin_manages_allowlist_only() {
 /// balance must equal the sum of all escrows' remaining amounts.
 #[test]
 fn accounting_invariant_random_sequences() {
+    let mut auto_claims = 0u32;
     for seed in 0u64..200 {
         let s = setup();
         let e = &s.env;
@@ -599,7 +600,7 @@ fn accounting_invariant_random_sequences() {
                 &s.token.address,
                 &Some(s.arbiter.clone()),
                 &hash(e, 0),
-                &0u64,
+                &(if next(2) == 0 { 0 } else { 500 }),
                 &list,
             );
             let _ = s.escrow.try_fund_escrow(&id);
@@ -612,7 +613,7 @@ fn accounting_invariant_random_sequences() {
             }
             let id = ids[next(ids.len() as u64) as usize];
             let mi = next(5) as u32;
-            let _ = match next(8) {
+            let _ = match next(9) {
                 0 => s
                     .escrow
                     .try_submit_milestone(&id, &mi, &hash(e, 1))
@@ -650,6 +651,13 @@ fn accounting_invariant_random_sequences() {
                     .try_cancel_escrow(&id, &s.freelancer)
                     .map(|_| ())
                     .map_err(|_| ()),
+                7 => {
+                    let r = s.escrow.try_claim_auto_approval(&id, &mi);
+                    if matches!(r, Ok(Ok(()))) {
+                        auto_claims += 1;
+                    }
+                    r.map(|_| ()).map_err(|_| ())
+                }
                 _ => s
                     .escrow
                     .try_submit_milestone(&id, &mi, &hash(e, 2))
@@ -674,6 +682,11 @@ fn accounting_invariant_random_sequences() {
             );
         }
     }
+    // Make sure the sequences really exercise auto-approval, not just reject it.
+    assert!(
+        auto_claims > 5,
+        "only {auto_claims} auto-approvals succeeded"
+    );
 }
 
 /// Indexers rely on `escrow_completed` being the last event of the final
