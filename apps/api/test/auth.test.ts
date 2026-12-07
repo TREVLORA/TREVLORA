@@ -29,3 +29,22 @@ describe("token expiry", () => {
     expect(readToken(c, token, NOW + 3_600_000)).toBeNull();
   });
 });
+
+describe("token tampering", () => {
+  it("rejects a token signed with another secret", () => {
+    const token = issueToken(cfg({ tokenSecret: "one" }), ACCOUNT, NOW);
+    expect(readToken(cfg({ tokenSecret: "two" }), token, NOW)).toBeNull();
+  });
+  it("rejects an edited payload", () => {
+    const c = cfg();
+    const [, sig] = issueToken(c, ACCOUNT, NOW).split(".");
+    const other = Buffer.from(JSON.stringify({ sub: Keypair.random().publicKey(), exp: 9_999_999_999 })).toString("base64url");
+    expect(readToken(c, `${other}.${sig}`, NOW)).toBeNull();
+  });
+  it("rejects malformed tokens", () => {
+    const c = cfg();
+    for (const bad of ["", "abc", "a.b.c", ".", "a.", ".b", "not.a.token.at.all"]) {
+      expect(readToken(c, bad, NOW), bad).toBeNull();
+    }
+  });
+});
