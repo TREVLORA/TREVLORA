@@ -97,4 +97,14 @@ describe("fetchEscrowEvents", () => {
     await fetchEscrowEvents(old.server, "CONTRACT", 1n, { since: now - 10_000_000 });
     expect(old.getEvents.mock.calls[0][0]!.startLedger).toBe(100);
   });
+
+  it("filters by contract and escrow id", async () => {
+    const { server, getEvents } = fakeServer([{ events: [], cursor: cursorAt(1000), latestLedger: 1000 }]);
+    await fetchEscrowEvents(server, "CABC", 7n);
+    const [filter] = getEvents.mock.calls[0][0]!.filters;
+    expect(filter.type).toBe("contract");
+    expect(filter.contractIds).toEqual(["CABC"]);
+    expect(filter.topics[0][0]).toBe("*");
+    expect(filter.topics[0][1]).toBe(nativeToScVal(7n, { type: "u64" }).toXDR("base64"));
+  });
 });
