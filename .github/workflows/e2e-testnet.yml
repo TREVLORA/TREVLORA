@@ -1,0 +1,39 @@
+name: E2E (Testnet)
+
+# The real wallet-to-payment journey against Stellar Testnet, using a fake wallet and Friendbot.
+# It depends on Testnet being up, so it is its own workflow: it can be re-run on its own and
+# never blocks unrelated pull requests. Run it by hand from the Actions tab for any branch.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  journey:
+    name: Wallet to payment journey
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @trevlora/sdk build
+      - run: pnpm --filter @trevlora/ui build
+      - run: pnpm --filter @trevlora/api build
+      - run: pnpm --filter @trevlora/web build
+      - run: pnpm --filter @trevlora/web exec playwright install --with-deps chromium
+      - run: pnpm --filter @trevlora/web exec playwright test --project=journey
+        env:
+          E2E_TESTNET: "1"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-journey-report
+          path: |
+            apps/web/playwright-report
+            apps/web/test-results
+          retention-days: 7
