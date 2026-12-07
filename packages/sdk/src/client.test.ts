@@ -55,3 +55,17 @@ describe("getEscrow", () => {
     });
   });
 });
+
+describe("getEscrow errors", () => {
+  it("turns a contract error into a TrevloraError with a code", async () => {
+    const t = client({ get_escrow: async () => err("EscrowNotFound") });
+    await expect(t.getEscrow(99)).rejects.toMatchObject({ name: "TrevloraError", code: "EscrowNotFound" });
+  });
+  it("keeps unknown failures as TransactionFailed", async () => {
+    const t = client({ get_escrow: async () => err("something odd") });
+    const e = await t.getEscrow(1).catch((x) => x);
+    expect(e).toBeInstanceOf(TrevloraError);
+    expect(e.code).toBe("TransactionFailed");
+    expect(e.message).toBe("something odd");
+  });
+});
