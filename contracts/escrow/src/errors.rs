@@ -33,4 +33,8 @@ pub enum Error {
     InvalidDeadline = 13,
     /// The review period is longer than `MAX_REVIEW_PERIOD`.
     InvalidReviewPeriod = 14,
+    /// The escrow was created without a review period, so there is no auto-approval.
+    AutoApprovalDisabled = 15,
+    /// The client's review period for this submission has not ended yet.
+    ReviewPeriodNotElapsed = 16,
 }

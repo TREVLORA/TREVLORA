@@ -259,6 +259,34 @@ impl TrevloraEscrow {
         release_milestone(&env, &mut escrow, milestone)
     }
 
+    /// Freelancer claims payment for a submitted milestone once the escrow's
+    /// review period has passed without the client approving, rejecting or
+    /// disputing it. Only works if the client set a review period at creation.
+    pub fn claim_auto_approval(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.freelancer.require_auth();
+        if escrow.review_period == 0 {
+            return Err(Error::AutoApprovalDisabled);
+        }
+        let m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Submitted {
+            return Err(Error::InvalidMilestoneState);
+        }
+        let due = m
+            .submitted_at
+            .checked_add(escrow.review_period)
+            .ok_or(Error::InvalidReviewPeriod)?;
+        if env.ledger().timestamp() < due {
+            return Err(Error::ReviewPeriodNotElapsed);
+        }
+        MilestoneAutoApproved {
+            escrow_id,
+            milestone,
+        }
+        .publish(&env);
+        release_milestone(&env, &mut escrow, milestone)
+    }
+
     /// Client reclaims a milestone whose deadline has passed without any
     /// delivery being submitted.
     pub fn claim_refund(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {

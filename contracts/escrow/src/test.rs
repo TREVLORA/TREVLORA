@@ -768,3 +768,187 @@ fn submission_time_is_recorded_and_resubmission_restarts_it() {
     // Other milestones are untouched.
     assert_eq!(s.escrow.get_milestone(&id, &1).submitted_at, 0);
 }
+
+const DAY: u64 = 86_400;
+
+/// A funded one-milestone-per-step escrow with a 7-day review period.
+fn funded_with_review(s: &Setup, period: u64) -> u64 {
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 0),
+        &period,
+        &vec![e, ms(e, "design", 100, 0), ms(e, "build", 200, 0)],
+    );
+    s.escrow.fund_escrow(&id);
+    id
+}
+
+fn at(s: &Setup, t: u64) {
+    s.env.ledger().with_mut(|l| l.timestamp = t);
+}
+
+#[test]
+fn freelancer_can_claim_after_the_review_period() {
+    let s = setup(); // t = 1_000
+    let id = funded_with_review(&s, 7 * DAY);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+
+    // One second early is too early; exactly on time works.
+    at(&s, 1_000 + 7 * DAY - 1);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::ReviewPeriodNotElapsed))
+    );
+    at(&s, 1_000 + 7 * DAY);
+    s.escrow.claim_auto_approval(&id, &0);
+
+    assert_eq!(
+        s.env.auths()[0].0,
+        s.freelancer,
+        "only the freelancer's signature is needed"
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.released_amount, 100);
+    assert_eq!(
+        esc.milestones.get(0).unwrap().status,
+        MilestoneStatus::Released
+    );
+    assert_invariant(&s, id);
+
+    // Cannot be paid twice, by either path.
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn auto_approval_requires_a_review_period() {
+    let s = setup();
+    let id = funded_with_review(&s, 0);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    at(&s, 1_000 + 365 * DAY);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::AutoApprovalDisabled))
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+}
+
+#[test]
+fn auto_approval_needs_an_undisputed_submission() {
+    let s = setup();
+    let id = funded_with_review(&s, DAY);
+    // Nothing submitted yet.
+    at(&s, 1_000 + 2 * DAY);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &9),
+        Err(Ok(Error::MilestoneNotFound))
+    );
+
+    // A dispute freezes the milestone, even after the review period ends.
+    at(&s, 5_000);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &0, &s.client);
+    at(&s, 5_000 + 2 * DAY);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+}
+
+#[test]
+fn a_late_client_can_still_act_until_the_freelancer_claims() {
+    let s = setup();
+    let id = funded_with_review(&s, DAY);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    at(&s, 1_000 + 3 * DAY);
+    // The window has passed but nobody has claimed, so the client may still reject.
+    s.escrow.reject_submission(&id, &0);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn resubmitting_restarts_the_review_period() {
+    let s = setup();
+    let id = funded_with_review(&s, DAY);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1)); // t = 1_000
+    at(&s, 1_000 + DAY / 2);
+    s.escrow.reject_submission(&id, &0);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2)); // t = 1_000 + DAY/2
+
+    // The first submission's window would have ended now, but the new one has not.
+    at(&s, 1_000 + DAY);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0),
+        Err(Ok(Error::ReviewPeriodNotElapsed))
+    );
+    at(&s, 1_000 + DAY / 2 + DAY);
+    s.escrow.claim_auto_approval(&id, &0);
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn final_auto_approval_completes_the_escrow_with_events_in_order() {
+    use crate::events::{EscrowCompleted, MilestoneAutoApproved, MilestoneReleased};
+    use soroban_sdk::{testutils::Events as _, Event as _};
+
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &DAY,
+        &vec![e, ms(e, "only", 100, 0)],
+    );
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    at(&s, 1_000 + DAY);
+    s.escrow.claim_auto_approval(&id, &0);
+    // Read events straight away: later calls would replace them.
+    let ours = e.events().all().filter_by_contract(&s.escrow.address);
+    let ev = ours.events();
+    let n = ev.len();
+    let addr = &s.escrow.address;
+    assert_eq!(
+        ev[n - 3],
+        MilestoneAutoApproved {
+            escrow_id: id,
+            milestone: 0
+        }
+        .to_xdr(e, addr)
+    );
+    assert_eq!(
+        ev[n - 2],
+        MilestoneReleased {
+            escrow_id: id,
+            milestone: 0,
+            amount: 100
+        }
+        .to_xdr(e, addr)
+    );
+    assert_eq!(ev[n - 1], EscrowCompleted { escrow_id: id }.to_xdr(e, addr));
+
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+}

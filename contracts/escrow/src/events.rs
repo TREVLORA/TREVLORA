@@ -47,6 +47,16 @@ pub struct MilestoneReleased {
     pub amount: i128,
 }
 
+/// Emitted just before `MilestoneReleased` when the freelancer claims payment
+/// after the review period ended without a response from the client.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct MilestoneAutoApproved {
+    #[topic]
+    pub escrow_id: u64,
+    pub milestone: u32,
+}
+
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct MilestoneRefunded {
