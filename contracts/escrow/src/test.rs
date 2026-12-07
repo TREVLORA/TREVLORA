@@ -1285,7 +1285,7 @@ fn contract_balance_matches_remaining_across_escrows() {
 }
 
 #[test]
-fn freelancer_cannot_approve_their_own_submission() {
+fn approval_requires_the_clients_authorization() {
     let s = setup();
     let id = create_500(&s);
     s.escrow.fund_escrow(&id);
