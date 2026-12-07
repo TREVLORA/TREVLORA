@@ -1382,3 +1382,17 @@ fn fee_on_transfer_tokens_are_rejected_at_funding() {
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Created);
     assert_eq!(s.escrow.get_escrow(&id).funded_amount, 0);
 }
+
+#[test]
+fn a_token_that_moves_nothing_is_rejected() {
+    let s = setup();
+    let (id, token) = escrow_with_fee_token(&s, 10_000); // keeps everything
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::TransferMismatch))
+    );
+    assert_eq!(
+        fee_token::FeeTokenClient::new(&s.env, &token).balance(&s.escrow.address),
+        0
+    );
+}
