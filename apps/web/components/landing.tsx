@@ -317,34 +317,42 @@ const faqs: [string, string][] = [
 
 export function FaqSection() {
   return (
-    <section aria-labelledby="faq-heading">
-      <SectionTitle id="faq-heading">
-        Questions
-      </SectionTitle>
-      <div className="mt-8 divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+    <section aria-labelledby="faq-heading" className="grid gap-10 lg:grid-cols-[18rem_1fr] lg:gap-16">
+      <div className="lg:sticky lg:top-24 lg:self-start">
+        <SectionTitle id="faq-heading">Questions</SectionTitle>
+        <p className="mt-4 text-sm leading-relaxed text-slate-600">
+          More in the{" "}
+          <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/faq.md">
+            full FAQ
+          </a>{" "}
+          and the{" "}
+          <a className="font-medium text-emerald-700 underline-offset-4 hover:underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/security.md">
+            security model
+          </a>
+          .
+        </p>
+      </div>
+      <div className="space-y-3">
         {faqs.map(([q, a], i) => (
           <Reveal as="div" key={q} delay={i * 120} threshold={0.3}>
-          <details className="group px-5 py-4">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600">
-              {q}
-              <span aria-hidden="true" className="text-slate-400 transition-transform group-open:rotate-45">+</span>
-            </summary>
-            <p className="faq-answer mt-2 text-sm text-slate-600">{a}</p>
-          </details>
+            <details className="group rounded-2xl border border-slate-200 bg-white transition-colors duration-200 open:border-emerald-300 open:bg-emerald-50/40 hover:border-slate-300 open:hover:border-emerald-300">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 rounded-2xl px-5 py-4 text-base font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 [&::-webkit-details-marker]:hidden">
+                {q}
+                <span
+                  aria-hidden="true"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition-colors group-open:bg-emerald-600 group-open:text-white"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+                    <path d="M5 12h14" />
+                    <path d="M12 5v14" className="origin-center transition-transform duration-200 group-open:scale-y-0" />
+                  </svg>
+                </span>
+              </summary>
+              <p className="faq-answer px-5 pb-5 text-sm leading-relaxed text-slate-600">{a}</p>
+            </details>
           </Reveal>
         ))}
       </div>
-      <p className="mt-3 text-xs text-slate-500">
-        More in the{" "}
-        <a className="underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/faq.md">
-          full FAQ
-        </a>{" "}
-        and the{" "}
-        <a className="underline" href="https://github.com/TREVLORA/TREVLORA/blob/main/docs/security.md">
-          security model
-        </a>
-        .
-      </p>
     </section>
   );
 }
