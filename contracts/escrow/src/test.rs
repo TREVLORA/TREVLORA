@@ -1283,3 +1283,16 @@ fn contract_balance_matches_remaining_across_escrows() {
     assert_eq!(s.token.balance(&s.escrow.address), held);
     assert_eq!(held, 400);
 }
+
+#[test]
+fn freelancer_cannot_approve_their_own_submission() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0);
+    // approve_milestone requires the client, and only the client.
+    let auths = s.env.auths();
+    assert_eq!(auths[0].0, s.client);
+    assert_ne!(auths[0].0, s.freelancer);
+}
