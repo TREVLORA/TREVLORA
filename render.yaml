@@ -21,7 +21,7 @@ services:
       - key: TOKEN_SECRET
         generateValue: true
       - key: TREVLORA_CONTRACT_ID
-        value: CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO
+        value: CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN
       # Set this to your web app's URL (for example https://trevlora.vercel.app) after deploying it.
       - key: ALLOWED_ORIGINS
         sync: false

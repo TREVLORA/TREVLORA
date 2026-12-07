@@ -3,7 +3,7 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { TESTNET } from "@trevlora/sdk";
 import type { AuthConfig } from "./auth.js";
 
-const DEFAULT_CONTRACT = "CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO";
+const DEFAULT_CONTRACT = "CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN";
 
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === "production";
