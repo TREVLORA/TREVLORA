@@ -3,10 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { sha256, TrevloraApiError, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, sha256, TrevloraApiError, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { deadlinePassed, percent, roleOf, type Role } from "@/lib/escrow-logic";
+import { claimableAt, deadlinePassed, percent, reviewPeriodLabel, roleOf, timeUntil, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -214,6 +214,10 @@ export function EscrowWorkspace() {
             <Party label="Freelancer" value={escrow.freelancer} />
             {escrow.arbiter ? <Party label="Arbiter" value={escrow.arbiter} /> : <p className="text-sm text-slate-500">No arbiter</p>}
             <div className="border-t border-slate-100 pt-3">
+              <p className="text-xs text-slate-500">Client review period</p>
+              <p className="text-sm">{reviewPeriodLabel(escrow.reviewPeriod)}</p>
+            </div>
+            <div className="border-t border-slate-100 pt-3">
               <p className="text-xs text-slate-500">Token</p>
               <p className="text-sm">
                 {symbol} <Address value={escrow.token} />
@@ -280,6 +284,8 @@ function MilestoneRow({
   const open = m.status === "Pending" || m.status === "Submitted";
   const isParty = role === "client" || role === "freelancer";
   const refundable = role === "client" && m.status === "Pending" && !m.submission && deadlinePassed(m);
+  const claimAt = claimableAt(escrow, m);
+  const claimable = canClaimAutoApproval(escrow, m.index);
 
   return (
     <Card className="space-y-3 p-4">
@@ -308,6 +314,23 @@ function MilestoneRow({
           documents={documents}
           onUploaded={onDocsChanged}
         />
+      )}
+      {funded && claimAt && (
+        <p
+          className={`rounded-md px-2.5 py-1.5 text-xs ${
+            claimable && role === "client" ? "bg-amber-50 font-medium text-amber-900" : "bg-slate-50 text-slate-700"
+          }`}
+        >
+          {role === "client" &&
+            (claimable
+              ? "The review period has ended. The freelancer can now claim payment. Approve, request changes or dispute now if you object."
+              : `Review by ${claimAt.toLocaleString()} (${timeUntil(claimAt)}). After that, the freelancer can claim payment.`)}
+          {role === "freelancer" &&
+            (claimable
+              ? "The client's review period has ended without a response. You can claim payment."
+              : `If the client doesn't respond, you can claim payment on ${claimAt.toLocaleString()} (${timeUntil(claimAt)}).`)}
+          {(role === "arbiter" || role === "viewer") && `Auto-approval is possible from ${claimAt.toLocaleString()}.`}
+        </p>
       )}
       {m.status === "Disputed" && m.disputedBy && (
         <p className="rounded-md bg-rose-50 px-2.5 py-1.5 text-xs text-rose-900">
@@ -369,6 +392,15 @@ function MilestoneRow({
                 Request changes
               </Button>
             </>
+          )}
+
+          {role === "freelancer" && claimable && (
+            <Button
+              loading={pending === key("claim")}
+              onClick={() => run(key("claim"), `${m.amount} ${symbol} claimed after the review period.`, () => trevlora.claimAutoApproval(id, m.index))}
+            >
+              Claim payment {m.amount} {symbol}
+            </Button>
           )}
 
           {refundable && (
@@ -476,6 +508,7 @@ const eventLabel: Record<string, string> = {
   escrow_funded: "Escrow funded",
   milestone_submitted: "Delivery submitted",
   submission_rejected: "Changes requested",
+  milestone_auto_approved: "Auto-approved after the review period",
   milestone_released: "Payment released",
   milestone_refunded: "Milestone refunded",
   dispute_raised: "Dispute raised",
