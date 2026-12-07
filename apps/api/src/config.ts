@@ -5,6 +5,15 @@ import type { AuthConfig } from "./auth.js";
 
 const DEFAULT_CONTRACT = "CCNQ6JQWQDAVQBYM6NCZVGB63DKP7EDVWZ5P4RYWMPHWTZH7BUS44MUN";
 
+/** Read a non-negative whole number from the environment. A typo must stop startup, not quietly switch a safeguard off. */
+function whole(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
+  const raw = env[name];
+  if (raw === undefined || raw === "") return fallback;
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 0) throw new Error(`${name} must be a whole number of 0 or more, got "${raw}"`);
+  return n;
+}
+
 export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === "production";
   if (production && (!env.DATABASE_URL || !env.TOKEN_SECRET)) {
@@ -24,17 +33,17 @@ export function loadConfig(env = process.env) {
     // RENDER_EXTERNAL_HOSTNAME is set automatically on Render.
     homeDomain: env.HOME_DOMAIN ?? env.RENDER_EXTERNAL_HOSTNAME ?? "localhost",
     tokenSecret,
-    tokenTtl: Number(env.TOKEN_TTL ?? 3600),
+    tokenTtl: whole(env, "TOKEN_TTL", 3600),
   };
   const limit = (limitVar: string, fallback: number, windowVar: string) => ({
-    limit: Number(env[limitVar] ?? fallback),
-    windowMs: Number(env[windowVar] ?? 60) * 1000,
+    limit: whole(env, limitVar, fallback),
+    windowMs: whole(env, windowVar, 60) * 1000,
   });
   return {
     authLimit: limit("AUTH_RATE_LIMIT", 30, "RATE_LIMIT_WINDOW"),
     uploadLimit: limit("UPLOAD_RATE_LIMIT", 20, "RATE_LIMIT_WINDOW"),
     trustProxy: env.TRUST_PROXY === "true",
-    port: Number(env.PORT ?? 8787),
+    port: whole(env, "PORT", 8787),
     databaseUrl: env.DATABASE_URL,
     contractId: env.TREVLORA_CONTRACT_ID ?? DEFAULT_CONTRACT,
     allowedOrigins: (env.ALLOWED_ORIGINS ?? "http://localhost:3000").split(",").map((s) => s.trim()),

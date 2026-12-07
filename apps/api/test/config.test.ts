@@ -77,3 +77,18 @@ describe("sessions and secrets", () => {
     expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s" })).not.toThrow();
   });
 });
+
+describe("numeric settings", () => {
+  it("refuses values that would silently disable a safeguard", () => {
+    expect(() => loadConfig({ AUTH_RATE_LIMIT: "abc" })).toThrow(/AUTH_RATE_LIMIT/);
+    expect(() => loadConfig({ UPLOAD_RATE_LIMIT: "-5" })).toThrow(/UPLOAD_RATE_LIMIT/);
+    expect(() => loadConfig({ RATE_LIMIT_WINDOW: "1.5" })).toThrow(/RATE_LIMIT_WINDOW/);
+    expect(() => loadConfig({ TOKEN_TTL: "soon" })).toThrow(/TOKEN_TTL/);
+    expect(() => loadConfig({ PORT: "eighty" })).toThrow(/PORT/);
+  });
+
+  it("still allows 0 to turn a limit off, and an empty value means the default", () => {
+    expect(loadConfig({ AUTH_RATE_LIMIT: "0" }).authLimit.limit).toBe(0);
+    expect(loadConfig({ AUTH_RATE_LIMIT: "" }).authLimit.limit).toBe(30);
+  });
+});
