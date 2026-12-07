@@ -12,7 +12,8 @@ body {
 
 /* Theme @trevlora/ui to match the app's emerald brand. */
 :root {
-  --tv-accent: #059669;
+  --tv-accent: var(--color-emerald-600);
+  --tv-accent-text: var(--color-white);
 }
 
 /*
