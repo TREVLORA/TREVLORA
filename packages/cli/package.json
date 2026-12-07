@@ -1,0 +1,28 @@
+{
+  "name": "@trevlora/cli",
+  "version": "0.1.0",
+  "description": "Read-only command line tool for inspecting Trevlora escrows on Stellar",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "trevlora": "./dist/bin.js" },
+  "files": ["dist"],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "start": "tsx src/bin.ts"
+  },
+  "dependencies": {
+    "@trevlora/sdk": "workspace:^"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "repository": { "type": "git", "url": "git+https://github.com/TREVLORA/TREVLORA.git", "directory": "packages/cli" },
+  "keywords": ["stellar", "soroban", "escrow", "cli"],
+  "publishConfig": { "access": "public" },
+  "engines": { "node": ">=20" }
+}
