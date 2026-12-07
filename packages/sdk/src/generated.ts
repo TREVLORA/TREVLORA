@@ -229,10 +229,11 @@ export interface Client {
    * Construct and simulate a cancel_escrow transaction. Returns an `AssembledTransaction` object which will have a `result` field containing the result of the simulation. If this transaction changes contract state, you will need to call `signAndSend()` on the returned object.
    * Cancel an escrow.
    * 
-   * * Before funding: the client alone may cancel.
-   * * After funding: the freelancer must sign (alone, or together with the
-   * client). All `Pending` and `Submitted` milestones are refunded to the
-   * client. Not allowed while any milestone is disputed.
+   * * Before funding: either the client or the freelancer may cancel.
+   * * After funding: only the freelancer may cancel. All `Pending` and
+   * `Submitted` milestones are refunded to the client. Not allowed while
+   * any milestone is disputed.
+   * * Nobody else, including the arbiter and the admin, can cancel.
    */
   cancel_escrow: ({escrow_id, caller}: {escrow_id: u64, caller: string}, options?: MethodOptions) => Promise<AssembledTransaction<Result<void>>>
 
@@ -331,7 +332,7 @@ export class Client extends ContractClient {
         "AAAAAAAAAFtDbGllbnQgcmVjbGFpbXMgYSBtaWxlc3RvbmUgd2hvc2UgZGVhZGxpbmUgaGFzIHBhc3NlZCB3aXRob3V0IGFueQpkZWxpdmVyeSBiZWluZyBzdWJtaXR0ZWQuAAAAAAxjbGFpbV9yZWZ1bmQAAAACAAAAAAAAAAllc2Nyb3dfaWQAAAAAAAAGAAAAAAAAAAltaWxlc3RvbmUAAAAAAAAEAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",
         "AAAAAAAAADxOdW1iZXIgb2YgZXNjcm93cyBldmVyIGNyZWF0ZWQgKGlkcyBhcmUgYDEuLj1lc2Nyb3dfY291bnRgKS4AAAAMZXNjcm93X2NvdW50AAAAAAAAAAEAAAAG",
         "AAAAAAAAAEJEZXBsb3ktdGltZSBzZXR1cDogc2V0cyB0aGUgYWRtaW4gYW5kIHRoZSBpbml0aWFsIHRva2VuIGFsbG93bGlzdC4AAAAAAA1fX2NvbnN0cnVjdG9yAAAAAAAAAgAAAAAAAAAFYWRtaW4AAAAAAAATAAAAAAAAAA5hbGxvd2VkX3Rva2VucwAAAAAD6gAAABMAAAAA",
-        "AAAAAAAAAQNDYW5jZWwgYW4gZXNjcm93LgoKKiBCZWZvcmUgZnVuZGluZzogdGhlIGNsaWVudCBhbG9uZSBtYXkgY2FuY2VsLgoqIEFmdGVyIGZ1bmRpbmc6IHRoZSBmcmVlbGFuY2VyIG11c3Qgc2lnbiAoYWxvbmUsIG9yIHRvZ2V0aGVyIHdpdGggdGhlCmNsaWVudCkuIEFsbCBgUGVuZGluZ2AgYW5kIGBTdWJtaXR0ZWRgIG1pbGVzdG9uZXMgYXJlIHJlZnVuZGVkIHRvIHRoZQpjbGllbnQuIE5vdCBhbGxvd2VkIHdoaWxlIGFueSBtaWxlc3RvbmUgaXMgZGlzcHV0ZWQuAAAAAA1jYW5jZWxfZXNjcm93AAAAAAAAAgAAAAAAAAAJZXNjcm93X2lkAAAAAAAABgAAAAAAAAAGY2FsbGVyAAAAAAATAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",
+        "AAAAAAAAATdDYW5jZWwgYW4gZXNjcm93LgoKKiBCZWZvcmUgZnVuZGluZzogZWl0aGVyIHRoZSBjbGllbnQgb3IgdGhlIGZyZWVsYW5jZXIgbWF5IGNhbmNlbC4KKiBBZnRlciBmdW5kaW5nOiBvbmx5IHRoZSBmcmVlbGFuY2VyIG1heSBjYW5jZWwuIEFsbCBgUGVuZGluZ2AgYW5kCmBTdWJtaXR0ZWRgIG1pbGVzdG9uZXMgYXJlIHJlZnVuZGVkIHRvIHRoZSBjbGllbnQuIE5vdCBhbGxvd2VkIHdoaWxlCmFueSBtaWxlc3RvbmUgaXMgZGlzcHV0ZWQuCiogTm9ib2R5IGVsc2UsIGluY2x1ZGluZyB0aGUgYXJiaXRlciBhbmQgdGhlIGFkbWluLCBjYW4gY2FuY2VsLgAAAAANY2FuY2VsX2VzY3JvdwAAAAAAAAIAAAAAAAAACWVzY3Jvd19pZAAAAAAAAAYAAAAAAAAABmNhbGxlcgAAAAAAEwAAAAEAAAPpAAAAAgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAENSZWNvcmQgYSBuZXcgZXNjcm93IGFncmVlbWVudC4gU2lnbmVkIGJ5IHRoZSBjbGllbnQuIE5vIGZ1bmRzIG1vdmUuAAAAAA1jcmVhdGVfZXNjcm93AAAAAAAABwAAAAAAAAAGY2xpZW50AAAAAAATAAAAAAAAAApmcmVlbGFuY2VyAAAAAAATAAAAAAAAAAV0b2tlbgAAAAAAABMAAAAAAAAAB2FyYml0ZXIAAAAD6AAAABMAAAAAAAAACnRlcm1zX2hhc2gAAAAAA+4AAAAgAAAAAAAAAA1yZXZpZXdfcGVyaW9kAAAAAAAABgAAAAAAAAAKbWlsZXN0b25lcwAAAAAD6gAAB9AAAAAOTWlsZXN0b25lSW5wdXQAAAAAAAEAAAPpAAAABgAAB9AAAAAFRXJyb3IAAAA=",
         "AAAAAAAAAAAAAAANZ2V0X21pbGVzdG9uZQAAAAAAAAIAAAAAAAAACWVzY3Jvd19pZAAAAAAAAAYAAAAAAAAACW1pbGVzdG9uZQAAAAAAAAQAAAABAAAD6QAAB9AAAAAJTWlsZXN0b25lAAAAAAAH0AAAAAVFcnJvcgAAAA==",
         "AAAAAAAAAEFDbGllbnQgb3IgZnJlZWxhbmNlciBmcmVlemVzIGEgbWlsZXN0b25lIHRoYXQgaXMgbm90IHlldCBzZXR0bGVkLgAAAAAAAA1yYWlzZV9kaXNwdXRlAAAAAAAAAwAAAAAAAAAJZXNjcm93X2lkAAAAAAAABgAAAAAAAAAJbWlsZXN0b25lAAAAAAAABAAAAAAAAAAGY2FsbGVyAAAAAAATAAAAAQAAA+kAAAACAAAH0AAAAAVFcnJvcgAAAA==",

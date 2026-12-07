@@ -409,10 +409,11 @@ impl TrevloraEscrow {
 
     /// Cancel an escrow.
     ///
-    /// * Before funding: the client alone may cancel.
-    /// * After funding: the freelancer must sign (alone, or together with the
-    ///   client). All `Pending` and `Submitted` milestones are refunded to the
-    ///   client. Not allowed while any milestone is disputed.
+    /// * Before funding: either the client or the freelancer may cancel.
+    /// * After funding: only the freelancer may cancel. All `Pending` and
+    ///   `Submitted` milestones are refunded to the client. Not allowed while
+    ///   any milestone is disputed.
+    /// * Nobody else, including the arbiter and the admin, can cancel.
     pub fn cancel_escrow(env: Env, escrow_id: u64, caller: Address) -> Result<(), Error> {
         caller.require_auth();
         let mut escrow = load_escrow(&env, escrow_id)?;

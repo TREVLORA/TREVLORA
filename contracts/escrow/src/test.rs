@@ -530,6 +530,35 @@ fn cancel_rules() {
 }
 
 #[test]
+fn cancel_permissions_before_and_after_funding() {
+    let s = setup();
+    let stranger = Address::generate(&s.env);
+
+    // Unfunded: either party may cancel, nobody else.
+    let id = create_500(&s);
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &stranger),
+        Err(Ok(Error::Unauthorized))
+    );
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Cancelled);
+
+    // Funded: only the freelancer. Neither the client nor a stranger can.
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    for who in [&s.client, &stranger] {
+        assert_eq!(
+            s.escrow.try_cancel_escrow(&id, who),
+            Err(Ok(Error::Unauthorized))
+        );
+    }
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Funded);
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    assert_eq!(s.token.balance(&s.client), 10_000);
+    assert_invariant(&s, id);
+}
+
+#[test]
 fn escrows_are_isolated() {
     let s = setup();
     let a = create_500(&s);
