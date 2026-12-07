@@ -277,9 +277,9 @@ await trevlora.fundEscrow(escrowId);
 
 // Freelancer: deliver. Client: approve, which pays the freelancer in the same transaction
 await trevlora.submitMilestone(escrowId, 0, "https://link-to-the-work");
-await trevlora.approveMilestone(escrowId, 0);
+await trevlora.approveMilestone(escrowId, 0, reviewedSubmission); // the hash the client reviewed
 // ...or, if the client never responds within the review period:
-await trevlora.claimAutoApproval(escrowId, 0);
+await trevlora.claimAutoApproval(escrowId, 0, submission);
 
 // Anyone: read live state and history
 const escrow = await trevlora.getEscrow(escrowId);

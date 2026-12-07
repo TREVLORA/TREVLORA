@@ -27,6 +27,7 @@ A client can set a review period when creating an escrow. It protects freelancer
 
 - It is the **client's choice** at creation, visible to the freelancer before any work starts. With no review period (`0`) payment always needs the client's approval.
 - A rejection or a resubmission restarts the clock.
+- `claim_auto_approval` names the submission being claimed. If the freelancer replaced it after you looked, the call fails with `SubmissionMismatch`.
 - Until the freelancer actually claims, the client can still approve, reject or dispute.
 - A dispute freezes the milestone, so a client who disagrees can always stop auto-approval by raising one in time.
 - The event order is `milestone_auto_approved`, `milestone_released`, then `escrow_completed` on the final milestone.
@@ -39,15 +40,16 @@ A client can set a review period when creating an escrow. It protects freelancer
 | `create_escrow(client, freelancer, token, arbiter?, terms_hash, review_period, milestones)` | client | Records the agreement (1–20 milestones). `review_period` is in seconds (0 = off, max 90 days). No funds move |
 | `fund_escrow(id)` | client | Transfers the total amount into the contract and checks the received balance |
 | `submit_milestone(id, i, hash)` | freelancer | `Pending`/`Submitted` → `Submitted` |
-| `reject_submission(id, i)` | client | `Submitted` → `Pending` |
-| `claim_auto_approval(id, i)` | freelancer | `Submitted` → `Released` once `submitted_at + review_period` has passed. Needs a review period; blocked for disputed milestones |
-| `approve_milestone(id, i)` | client | `Submitted` → `Released`; pays the freelancer |
+| `reject_submission(id, i)` | client | `Submitted` → `Pending`. Clears the rejected submission, so a milestone that was never delivered acceptably can be refunded after its deadline |
+| `claim_auto_approval(id, i, expected_submission)` | freelancer | `Submitted` → `Released` once `submitted_at + review_period` has passed. Needs a review period; blocked for disputed milestones |
+| `approve_milestone(id, i, expected_submission)` | client | `Submitted` → `Released`; pays the freelancer. Fails with `SubmissionMismatch` if the delivery was replaced after the client reviewed it |
 | `claim_refund(id, i)` | client | `Pending`, deadline passed, never submitted → `Refunded` |
 | `raise_dispute(id, i, caller)` | client or freelancer | `Pending`/`Submitted` → `Disputed` |
 | `resolve_dispute(id, i, caller, to_freelancer)` | client (full payment only), freelancer (full refund only), or arbiter (any split) | `Disputed` → `Resolved` |
 | `cancel_escrow(id, caller)` | client or freelancer if `Created`; freelancer if `Funded` | Refunds all `Pending`/`Submitted` milestones; blocked while any is `Disputed` |
 | `set_token_allowed(token, bool)` | admin | Allowlist for **new** escrows. Existing escrows are unaffected |
-| `set_admin(new)` | admin | Hands over the admin role |
+| `propose_admin(new)` | admin | Starts handing over the admin role. Nothing changes until the new address accepts |
+| `accept_admin()` | proposed admin | Completes the handover. `pending_admin()` shows who it is waiting on |
 | `get_escrow`, `get_milestone`, `escrow_count`, `is_token_allowed`, `admin` | anyone | Read-only |
 
 ## Events
@@ -74,6 +76,9 @@ Every state change emits an event with the escrow id as a topic: `escrow_created
 | 14 | InvalidReviewPeriod | Review period is longer than 90 days |
 | 15 | AutoApprovalDisabled | The escrow has no review period |
 | 16 | ReviewPeriodNotElapsed | The client's review period hasn't ended yet |
+| 17 | SubmissionMismatch | The delivery named by the caller is no longer the milestone's current submission |
+| 18 | InvalidMilestoneTitle | A milestone title is empty or longer than 128 bytes |
+| 19 | NoPendingAdmin | There is no admin handover waiting to be accepted |
 
 ## Accounting invariant
 

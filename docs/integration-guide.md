@@ -44,8 +44,8 @@ Each write simulates first and throws a `TrevloraError` with a `code` (such as `
 | `createEscrow({ freelancer, token, terms, milestones, arbiter?, reviewPeriod? })` → id | client |
 | `fundEscrow(id)` | client |
 | `submitMilestone(id, index, delivery)` | freelancer |
-| `approveMilestone(id, index)` / `rejectSubmission(id, index)` | client |
-| `claimAutoApproval(id, index)` | freelancer, after the review period |
+| `approveMilestone(id, index, reviewedSubmission)` / `rejectSubmission(id, index)` | client |
+| `claimAutoApproval(id, index, submission)` | freelancer, after the review period |
 | `claimRefund(id, index)` | client |
 | `raiseDispute(id, index)` | either |
 | `resolveDispute(id, index, toFreelancer)` | client / freelancer / arbiter |
@@ -65,7 +65,7 @@ await trevlora.createEscrow({ /* ... */, reviewPeriod: 14 * 24 * 60 * 60 });
 const escrow = await trevlora.getEscrow(id);
 autoApprovalAt(escrow, 0);                 // Date the freelancer may claim, or null
 if (canClaimAutoApproval(escrow, 0)) {     // true once the period has ended
-  await trevlora.claimAutoApproval(id, 0); // freelancer signs; the client does not need to
+  await trevlora.claimAutoApproval(id, 0, escrow.milestones[0].submission!); // freelancer signs; the client does not need to
 }
 ```
 
@@ -116,7 +116,9 @@ The first call opens a wallet prompt to sign a free SEP-10 challenge (no transac
 import { TrevloraError } from "@trevlora/sdk";
 
 try {
-  await trevlora.approveMilestone(id, 0);
+  // Pass the submission hash the client actually reviewed. If the freelancer replaced it
+  // since, the contract refuses with SubmissionMismatch.
+  await trevlora.approveMilestone(id, 0, reviewedSubmission);
 } catch (e) {
   if (e instanceof TrevloraError) showToast(e.message); // human-readable; e.code for logic
 }

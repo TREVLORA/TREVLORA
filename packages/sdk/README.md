@@ -27,7 +27,7 @@ const { value: id } = await trevlora.createEscrow({
 
 await trevlora.fundEscrow(id);                          // client
 await trevlora.submitMilestone(id, 0, "https://work");  // freelancer
-await trevlora.approveMilestone(id, 0);                 // client: pays in the same transaction
+await trevlora.approveMilestone(id, 0, reviewed);      // client: pays in the same transaction, for the delivery reviewed
 
 const escrow = await trevlora.getEscrow(id);            // anyone
 ```
