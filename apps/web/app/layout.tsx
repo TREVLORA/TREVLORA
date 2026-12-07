@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/header";
 import { ToastProvider } from "@/components/toast";
@@ -13,7 +13,14 @@ export const metadata: Metadata = {
   title: "Trevlora: milestone escrow on Stellar",
   description:
     "Open-source, non-custodial escrow. Lock funds in a Soroban smart contract and release them milestone by milestone.",
+  openGraph: {
+    title: "Trevlora: milestone escrow on Stellar",
+    description: "Lock funds in a smart contract and release them milestone by milestone.",
+    type: "website",
+  },
 };
+
+export const viewport: Viewport = { themeColor: "#059669" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
