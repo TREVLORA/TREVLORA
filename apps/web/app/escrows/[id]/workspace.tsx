@@ -377,7 +377,7 @@ function MilestoneRow({
             <>
               <Button
                 loading={pending === key("approve")}
-                onClick={() => run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index))}
+                onClick={() => run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!))}
               >
                 Approve and pay {m.amount} {symbol}
               </Button>
@@ -394,7 +394,7 @@ function MilestoneRow({
           {role === "freelancer" && claimable && (
             <Button
               loading={pending === key("claim")}
-              onClick={() => run(key("claim"), `${m.amount} ${symbol} claimed after the review period.`, () => trevlora.claimAutoApproval(id, m.index))}
+              onClick={() => run(key("claim"), `${m.amount} ${symbol} claimed after the review period.`, () => trevlora.claimAutoApproval(id, m.index, m.submission!))}
             >
               Claim payment {m.amount} {symbol}
             </Button>
