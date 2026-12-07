@@ -8,6 +8,7 @@ import { tokenSymbol } from "@/lib/config";
 import { Card, Spinner } from "@/components/ui";
 import { EscrowStatusBadge } from "@/components/status";
 import { shortAddress } from "@/components/address";
+import { Reveal } from "@/components/reveal";
 
 /** The latest escrows on the contract, read live from Stellar. Public data, no wallet needed. */
 export function RecentEscrows({ limit = 4 }: { limit?: number }) {
@@ -197,6 +198,47 @@ export function FaqSection() {
         </a>
         .
       </p>
+    </section>
+  );
+}
+
+const journey = [
+  ["Agree", "Client and freelancer agree on the work, the milestones and the amounts.", "The agreement text is fingerprinted with SHA-256. Only the fingerprint goes on-chain, so the terms can't be quietly changed later."],
+  ["Fund", "The client deposits the full amount into the Soroban escrow contract.", "From this moment the money is locked in the contract. Not with Trevlora, not with the other side."],
+  ["Deliver", "The freelancer submits each milestone with a link to the work.", "Only a fingerprint of the delivery is recorded, so the client reviews exactly what was submitted."],
+  ["Approve", "The client approves, and that milestone is paid out instantly.", "Not happy? Ask for changes or raise a dispute. If the client goes silent, a review period lets the freelancer claim."],
+  ["Verify", "Every step is a public Stellar transaction anyone can check.", "Anyone can look up an escrow and see its parties, what is locked and what has been paid, with no wallet."],
+] as const;
+
+/** A vertical timeline: each step animates in on its own as you scroll to it. */
+export function HowItWorks() {
+  return (
+    <section aria-labelledby="how-heading">
+      <h2 id="how-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+        How it works
+      </h2>
+      <ol className="mt-6">
+        {journey.map(([title, body, detail], i) => {
+          const last = i === journey.length - 1;
+          return (
+            <Reveal as="li" key={title} className="group relative flex gap-5 pb-14 last:pb-0 sm:gap-8" threshold={0.35}>
+              {/* The dot and the line below it fill with emerald once the step has revealed. */}
+              <div className="flex flex-col items-center">
+                <span className="step-dot grid size-10 shrink-0 place-items-center rounded-full border-2 border-slate-300 bg-white text-sm font-semibold text-slate-500">
+                  {i + 1}
+                </span>
+                {!last && <span aria-hidden="true" className="step-line mt-2 w-0.5 flex-1 rounded bg-slate-200" />}
+              </div>
+              <div className="min-w-0 flex-1 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+                <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Step {i + 1}</p>
+                <h3 className="mt-1 text-2xl font-semibold tracking-tight">{title}</h3>
+                <p className="mt-2 text-base text-slate-700">{body}</p>
+                <p className="mt-3 text-sm text-slate-500">{detail}</p>
+              </div>
+            </Reveal>
+          );
+        })}
+      </ol>
     </section>
   );
 }

@@ -112,3 +112,20 @@ html[data-theme="dark"] {
     transform: none;
   }
 }
+
+/* "How it works" timeline: the dot and the line fill once the step is revealed. */
+.step-dot,
+.step-line {
+  transition:
+    background-color 500ms ease 200ms,
+    border-color 500ms ease 200ms,
+    color 500ms ease 200ms;
+}
+.reveal[data-in] .step-dot {
+  background-color: var(--color-emerald-600);
+  border-color: var(--color-emerald-600);
+  color: var(--color-white);
+}
+.reveal[data-in] .step-line {
+  background-color: var(--color-emerald-600);
+}

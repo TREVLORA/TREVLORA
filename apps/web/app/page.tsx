@@ -6,7 +6,7 @@ import { useWallet } from "@/lib/wallet";
 import { tokenSymbol } from "@/lib/config";
 import { hasDispute, pendingActions } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
-import { FaqSection, RecentEscrows, RolesSection, SilentClientSection } from "@/components/landing";
+import { FaqSection, HowItWorks, RecentEscrows, RolesSection, SilentClientSection } from "@/components/landing";
 import { Button, ButtonLink, Card, Spinner, cx } from "@/components/ui";
 import { errorText, useToast } from "@/components/toast";
 
@@ -18,13 +18,6 @@ export default function Home() {
 function Landing() {
   const { connect, connecting } = useWallet();
   const toast = useToast();
-  const steps = [
-    ["Agree", "Client and freelancer agree on the work, milestones and amounts."],
-    ["Fund", "The client deposits the full amount into the Soroban escrow contract."],
-    ["Deliver", "The freelancer submits each milestone with a link to the work."],
-    ["Approve", "The client approves, and that milestone is paid out instantly."],
-    ["Verify", "Every step is a public Stellar transaction anyone can check."],
-  ];
   return (
     <div className="space-y-16 py-6">
       <section className="max-w-3xl">
@@ -50,18 +43,7 @@ function Landing() {
         </div>
       </section>
 
-      <section>
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">How it works</h2>
-        <ol className="mt-4 grid gap-4 sm:grid-cols-5">
-          {steps.map(([title, body], i) => (
-            <li key={title} className="rounded-xl border border-slate-200 bg-white p-4">
-              <span className="text-xs font-semibold text-emerald-700">0{i + 1}</span>
-              <p className="mt-1 font-medium">{title}</p>
-              <p className="mt-1 text-sm text-slate-600">{body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <HowItWorks />
 
       <section className="grid gap-4 sm:grid-cols-3">
         {[
