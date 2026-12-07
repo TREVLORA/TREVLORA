@@ -48,3 +48,33 @@ describe("token tampering", () => {
     }
   });
 });
+
+describe("SEP-10 challenges", () => {
+  const sign = (xdr: string, ...kps: Keypair[]) => {
+    const tx = TransactionBuilder.fromXDR(xdr, Networks.TESTNET);
+    kps.forEach((k) => tx.sign(k));
+    return tx.toXDR();
+  };
+
+  it("authenticate the account that signed", () => {
+    const c = cfg();
+    const kp = Keypair.random();
+    expect(verifyChallenge(c, sign(createChallenge(c, kp.publicKey()), kp))).toBe(kp.publicKey());
+  });
+  it("reject a challenge signed by someone else", () => {
+    const c = cfg();
+    const kp = Keypair.random();
+    expect(() => verifyChallenge(c, sign(createChallenge(c, kp.publicKey()), Keypair.random()))).toThrow();
+  });
+  it("reject an unsigned challenge", () => {
+    const c = cfg();
+    expect(() => verifyChallenge(c, createChallenge(c, ACCOUNT))).toThrow();
+  });
+  it("reject a challenge issued by a different server or home domain", () => {
+    const kp = Keypair.random();
+    const issuer = cfg();
+    const xdr = sign(createChallenge(issuer, kp.publicKey()), kp);
+    expect(() => verifyChallenge(cfg(), xdr)).toThrow(); // different server key
+    expect(() => verifyChallenge({ ...issuer, homeDomain: "evil.example.com" }, xdr)).toThrow();
+  });
+});
