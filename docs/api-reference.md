@@ -25,6 +25,36 @@ Body `{ "content": "..." }`, up to 10,000 bytes. Freelancer only. Submit on-chai
 ### `GET /escrows/:id/documents`
 Returns `{ terms, deliveries }` to the client, freelancer or arbiter. `terms` is `null` if not uploaded (or if the stored text no longer matches the on-chain hash). Each delivery has `milestone`, `hash`, `content`, `createdAt` and `current` (true for the submission under review).
 
+## Example
+
+A complete upload with `curl`. `$API` is the service URL, and `$TOKEN` comes from the sign-in steps above.
+
+```bash
+# 1. Ask for a challenge, sign it with the wallet, then exchange it for a token
+curl "$API/auth/challenge?account=$G_ADDRESS"
+curl -X POST "$API/auth/token" -H "Content-Type: application/json" \
+  -d '{"transaction":"<signed challenge XDR>"}'
+
+# 2. Client uploads the agreement text (its SHA-256 must match the on-chain termsHash)
+curl -X PUT "$API/escrows/7/terms" \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"content":"Design a logo. Three rounds of revisions."}'
+
+# 3. Any party reads what has been stored
+curl "$API/escrows/7/documents" -H "Authorization: Bearer $TOKEN"
+```
+
+A successful read looks like this:
+
+```json
+{
+  "terms": "Design a logo. Three rounds of revisions.",
+  "deliveries": [
+    { "milestone": 0, "hash": "9f2c…", "content": "https://example.com/logo-v1", "createdAt": "2026-01-10T09:30:00.000Z", "current": true }
+  ]
+}
+```
+
 ## Other
 
 ### `GET /health`
