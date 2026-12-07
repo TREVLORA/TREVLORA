@@ -58,4 +58,15 @@ describe("fetchEscrowEvents", () => {
     const events = await fetchEscrowEvents(server, "CONTRACT", 1n);
     expect(events.map((e) => e.type)).toEqual(["escrow_funded", "escrow_created"]);
   });
+
+  it("keeps paging through empty pages until the cursor reaches the latest ledger", async () => {
+    const { server, getEvents } = fakeServer([
+      { events: [], cursor: cursorAt(300), latestLedger: 1000 },
+      { events: [], cursor: cursorAt(700), latestLedger: 1000 },
+      { events: [raw("escrow_completed", 900)], cursor: cursorAt(1000), latestLedger: 1000 },
+    ]);
+    const events = await fetchEscrowEvents(server, "CONTRACT", 1n);
+    expect(events.map((e) => e.type)).toEqual(["escrow_completed"]);
+    expect(getEvents).toHaveBeenCalledTimes(3);
+  });
 });
