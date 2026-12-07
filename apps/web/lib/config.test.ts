@@ -25,3 +25,15 @@ describe("CONTRACT_ID", () => {
     expect(CONTRACT_ID).toMatch(/^C[A-Z2-7]{55}$/);
   });
 });
+
+import { CONTRACT_ID as CID, deliveryKey, termsKey } from "./config";
+
+describe("local storage keys", () => {
+  it("are scoped by contract, escrow and milestone", () => {
+    expect(termsKey(7n)).toBe(`trevlora:terms:${CID}:7`);
+    expect(termsKey("7")).toBe(termsKey(7n));
+    expect(deliveryKey(7n, 2)).toBe(`trevlora:delivery:${CID}:7:2`);
+    expect(deliveryKey(7n, 2)).not.toBe(deliveryKey(7n, 3));
+    expect(termsKey(7n)).not.toBe(termsKey(8n));
+  });
+});
