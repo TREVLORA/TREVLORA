@@ -44,6 +44,22 @@ jobs:
       - run: pnpm --filter @trevlora/sdk test
       - run: pnpm --filter @trevlora/sdk build
 
+  ui:
+    name: UI components
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @trevlora/sdk build
+      - run: pnpm --filter @trevlora/ui typecheck
+      - run: pnpm --filter @trevlora/ui test
+      - run: pnpm --filter @trevlora/ui build
+
   web:
     name: Web app
     runs-on: ubuntu-latest
@@ -56,6 +72,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @trevlora/sdk build
+      - run: pnpm --filter @trevlora/ui build
       - run: pnpm --filter @trevlora/web lint
       - run: pnpm --filter @trevlora/web test
       - run: pnpm --filter @trevlora/web typecheck
