@@ -2,7 +2,7 @@
 
 **This is not an independent audit.** It is a line-by-line review of `contracts/escrow/src/lib.rs` by the project's own tooling and maintainers, written so that an external auditor starts from a list of known issues rather than a blank page. It does not replace an audit, and nothing here should be read as a claim that the contract is safe for real funds. See [audit-readiness](audit-readiness.md) for the map of security properties and [security](security.md) for the trust model.
 
-Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs`. No code changed as a result. Each finding is something to decide on before mainnet.
+Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs` (findings 1 to 6), then the document service and the web app's document handling (findings 7 to 10). Findings 7 to 10 are fixed. Findings 1 to 6 are in the contract, which is deployed, so changing it means a redeploy and regenerated bindings. They are left for a maintainer to decide.
 
 ## What held up
 
@@ -22,6 +22,10 @@ Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `sto
 | 4 | Low | Milestone titles have no length limit |
 | 5 | Low | Admin transfer is a single step |
 | 6 | Info | Submissions are accepted after the deadline |
+| 7 | High | The web app checked documents against a hash the service supplied (fixed) |
+| 8 | Medium | Request bodies were read into memory before the size check (fixed) |
+| 9 | Medium | The first `X-Forwarded-For` entry was trusted, so limits could be dodged (fixed) |
+| 10 | Low | A mistyped rate-limit setting silently turned the limit off (fixed) |
 
 ### 1. Approval is not bound to a specific submission (medium)
 `approve_milestone(escrow_id, milestone)` pays whatever submission is current. `submit_milestone` may replace a submission that is still awaiting review. If the freelancer resubmits between the moment the client reviews a delivery and the moment the approval executes, the client pays for a delivery they never saw. A test (`approval_pays_whatever_submission_is_current`) documents this.
@@ -46,8 +50,21 @@ Either party may dispute a `Pending` or `Submitted` milestone. Without an arbite
 ### 6. Submissions are accepted after the deadline (info)
 A freelancer who submits after the deadline but before the client calls `claim_refund` blocks the refund. Combined with finding 2, a client should claim a refund promptly after a deadline passes. This is covered by `late_submission_blocks_refund`.
 
+### 7. Documents were verified against a service-supplied hash (high, fixed)
+The web app showed "✓ Matches the fingerprint recorded on-chain" after comparing a document with the `hash` field the document service returned. A dishonest or compromised service could send altered text with a matching hash and still get the tick, which defeats the claim that the service cannot alter documents unnoticed. The check now compares against the hash the page read from the contract (`termsHash`, or the milestone's `submission`), and the current delivery is picked by that hash rather than by the service's `current` flag. Earlier submissions are shown without a verdict, because the chain no longer holds their hash.
+
+### 8. Request bodies were read before being size-checked (medium, fixed)
+The 50,000 and 10,000 byte limits were applied after the whole JSON body had been parsed, so a caller could make the service buffer an arbitrarily large body. A 512 KiB cap now applies to every request before it is read.
+
+### 9. Rate limits could be dodged with `X-Forwarded-For` (medium, fixed)
+With `TRUST_PROXY=true` the service used the first entry, which is whatever the caller sent. A proxy appends the address it saw, so the last entry is the trustworthy one. Callers could previously send a fresh made-up address each time and never hit the limit.
+
+### 10. A mistyped limit setting disabled the limit (low, fixed)
+`AUTH_RATE_LIMIT=abc` became `NaN`, and every comparison against `NaN` is false, so no request was ever limited. Numeric settings are now validated at startup and a bad value stops the service. `0` still turns a limit off on purpose.
+
 ## Not reviewed
 
-- The SDK, document service and web app, beyond what `security.md` already states.
+- The SDK internals, and the web app outside document handling.
+- Session tokens cannot be revoked before they expire (default one hour), and a signed sign-in challenge can be redeemed more than once within its five-minute life. Both are normal for stateless SEP-10 sessions.
 - The Soroban host and the token contracts the escrow calls.
 - Storage expiry behaviour under real ledger conditions (see [audit-readiness](audit-readiness.md)).
