@@ -269,6 +269,28 @@ describe("rate limiting", () => {
 });
 
 describe("fallbacks", () => {
+  it("sends basic security headers", async () => {
+    const res = await app.request("/health");
+    expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(res.headers.get("X-Frame-Options")).toBeTruthy();
+    expect(res.headers.get("Strict-Transport-Security")).toBeTruthy();
+  });
+
+  it("hides internal errors behind a generic 500", async () => {
+    const broken: ChainReader = { getEscrow: async () => { throw new Error("rpc password=hunter2"); } };
+    const a = createApp({ db, chain: broken, auth, contractId: CONTRACT, allowedOrigins: [] });
+    const token = await (async () => {
+      const ch = await a.request(`/auth/challenge?account=${client.publicKey()}`);
+      const tx = TransactionBuilder.fromXDR(((await ch.json()) as { transaction: string }).transaction, Networks.TESTNET);
+      tx.sign(client);
+      const res = await a.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction: tx.toXDR() }) });
+      return ((await res.json()) as { token: string }).token;
+    })();
+    const res = await a.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "Internal error" });
+  });
+
   it("answers unknown routes with JSON 404", async () => {
     const res = await app.request("/nope");
     expect(res.status).toBe(404);

@@ -1,5 +1,6 @@
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
+import { secureHeaders } from "hono/secure-headers";
 import { sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
 import type { ChainReader } from "./chain.js";
@@ -30,6 +31,7 @@ export function createApp(deps: AppDeps) {
   const { db, chain, auth, contractId } = deps;
   const app = new Hono<Env>();
 
+  app.use("*", secureHeaders());
   app.use(
     "*",
     cors({
