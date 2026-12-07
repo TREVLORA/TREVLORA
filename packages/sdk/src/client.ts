@@ -224,7 +224,7 @@ export class Trevlora {
   async getEscrow(escrowId: bigint | number): Promise<EscrowView> {
     const tx = await this.contract.get_escrow({ escrow_id: BigInt(escrowId) });
     const res = tx.result;
-    if (res.isErr()) throw toTrevloraError(res.unwrapErr());
+    if (res.isErr()) throw this.toError(res.unwrapErr());
     return this.view(res.unwrap());
   }
 
@@ -276,13 +276,24 @@ export class Trevlora {
     return this.publicKey;
   }
 
+  private docToName?: Map<string, string>;
+
+  private toError(err: unknown): TrevloraError {
+    if (!this.docToName) {
+      this.docToName = new Map(
+        this.contract.spec.errorCases().map((c) => [c.doc().toString(), c.name().toString()]),
+      );
+    }
+    return toTrevloraError(err, this.docToName);
+  }
+
   private async send<T>(
     tx: AssembledTransaction<{ isErr(): boolean; unwrap(): T; unwrapErr(): unknown }>,
   ): Promise<TxResult<T>> {
     this.requireAccount();
     // Surface contract errors from simulation before asking the wallet to sign.
     const simulated = tx.result;
-    if (simulated.isErr()) throw toTrevloraError(simulated.unwrapErr());
+    if (simulated.isErr()) throw this.toError(simulated.unwrapErr());
     let sent;
     try {
       sent = await tx.signAndSend();
@@ -290,7 +301,7 @@ export class Trevlora {
       throw new TrevloraError("TransactionFailed", errorMessage(e), e);
     }
     const result = sent.result;
-    if (result.isErr()) throw toTrevloraError(result.unwrapErr());
+    if (result.isErr()) throw this.toError(result.unwrapErr());
     const txHash = sent.sendTransactionResponse?.hash;
     return {
       value: result.unwrap(),
@@ -342,11 +353,13 @@ function errorMessage(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
-function toTrevloraError(err: unknown): TrevloraError {
-  const name = (err as { message?: string })?.message;
+export function toTrevloraError(err: unknown, docToName: Map<string, string> = new Map()): TrevloraError {
+  const message = (err as { message?: string })?.message;
+  // The generated client reports a contract error's doc comment, not its name.
+  const name = message && (docToName.get(message) ?? message);
   if (name && name in ERROR_MESSAGES) {
     const code = name as TrevloraErrorCode;
     return new TrevloraError(code, ERROR_MESSAGES[code], err);
   }
-  return new TrevloraError("TransactionFailed", name ?? "Unknown contract error", err);
+  return new TrevloraError("TransactionFailed", message ?? "Unknown contract error", err);
 }

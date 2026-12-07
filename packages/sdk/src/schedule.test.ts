@@ -45,3 +45,17 @@ describe("canClaimAutoApproval", () => {
     expect(canClaimAutoApproval(escrow({ reviewPeriod: 0 }), 0, new Date("2030-01-01"))).toBe(false);
   });
 });
+
+import { toTrevloraError } from "./client.js";
+
+describe("toTrevloraError", () => {
+  it("recognizes a contract error by its name or by its doc text", () => {
+    const docs = new Map([["The client's review period for this submission has not ended yet.", "ReviewPeriodNotElapsed"]]);
+    expect(toTrevloraError({ message: "Unauthorized" }).code).toBe("Unauthorized");
+    const e = toTrevloraError({ message: "The client's review period for this submission has not ended yet." }, docs);
+    expect(e.code).toBe("ReviewPeriodNotElapsed");
+  });
+  it("falls back to TransactionFailed for anything else", () => {
+    expect(toTrevloraError({ message: "boom" }).code).toBe("TransactionFailed");
+  });
+});
