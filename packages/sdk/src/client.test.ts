@@ -145,3 +145,35 @@ describe("createEscrow", () => {
     expect(create.mock.calls[0][0].arbiter).toBeUndefined();
   });
 });
+
+describe("sending transactions", () => {
+  it("reports a contract error found during simulation without asking for a signature", async () => {
+    const signAndSend = vi.fn();
+    const tx = { result: { isErr: () => true, unwrapErr: () => ({ message: "Unauthorized" }) }, signAndSend };
+    const t = client({ approve_milestone: async () => tx });
+    await expect(t.approveMilestone(1, 0)).rejects.toMatchObject({ code: "Unauthorized" });
+    expect(signAndSend).not.toHaveBeenCalled();
+  });
+
+  it("wraps signing and network failures as TransactionFailed", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signAndSend: async () => { throw new Error("User declined access"); },
+    };
+    const t = client({ fund_escrow: async () => tx });
+    const e = await t.fundEscrow(1).catch((x) => x);
+    expect(e).toBeInstanceOf(TrevloraError);
+    expect(e.code).toBe("TransactionFailed");
+    expect(e.message).toMatch(/User declined access/);
+  });
+
+  it("reports contract errors that only appear after submission", async () => {
+    const failed = { isErr: () => true, unwrapErr: () => ({ message: "TransferMismatch" }) };
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signAndSend: async () => ({ result: failed, sendTransactionResponse: { hash: "h" } }),
+    };
+    const t = client({ fund_escrow: async () => tx });
+    await expect(t.fundEscrow(1)).rejects.toMatchObject({ code: "TransferMismatch" });
+  });
+});
