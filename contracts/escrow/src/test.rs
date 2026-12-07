@@ -1200,3 +1200,22 @@ fn cancel_is_blocked_while_a_milestone_is_disputed() {
     );
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Funded);
 }
+
+#[test]
+fn cancelled_escrow_is_final() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.cancel_escrow(&id, &s.client); // before funding
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &s.client),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    assert_eq!(
+        s.escrow.try_submit_milestone(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+}
