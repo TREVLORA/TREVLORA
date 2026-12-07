@@ -29,3 +29,18 @@ No. It runs on Testnet only. Read the [security model](security.md) before using
 
 ## Can the admin steal funds?
 No. The admin can only add or remove tokens from the allowlist (and hand over the role). There is no upgrade path and no function that sends funds anywhere but to the client or the freelancer.
+
+## Is there a fee?
+The contract takes none. You pay the normal Stellar network fee for each transaction you sign. The document service is free to use.
+
+## Is it on mainnet?
+No. Trevlora runs on Testnet only, and mainnet is blocked on an independent audit. See the [roadmap](../README.md#%EF%B8%8F-roadmap).
+
+## How long do escrows stay available?
+The contract extends the lifetime of an escrow's storage by about 120 days every time it is read or written. An escrow nobody touches for longer than that could expire, so check on long-running agreements.
+
+## How do I verify a delivery is the one I approved?
+Each submission is a SHA-256 hash recorded on-chain. Hash the delivery text yourself (the CLI has a `hash` command) and compare it with the milestone's on-chain `submission`. The web app does this for you and flags mismatches.
+
+## How can I contribute?
+Pick an issue labelled `good first issue` and follow [CONTRIBUTING.md](../CONTRIBUTING.md).
