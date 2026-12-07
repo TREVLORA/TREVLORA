@@ -1031,3 +1031,16 @@ fn milestone_index_out_of_range_is_rejected() {
         Err(Ok(Error::MilestoneNotFound))
     );
 }
+
+#[test]
+fn escrow_cannot_be_funded_twice() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(
+        s.escrow.try_fund_escrow(&id),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    assert_eq!(s.token.balance(&s.escrow.address), 500);
+    assert_eq!(s.token.balance(&s.client), 9_500);
+}
