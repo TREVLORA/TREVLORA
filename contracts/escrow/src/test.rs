@@ -1432,3 +1432,33 @@ fn tokens_must_be_allowlisted_even_if_they_behave() {
     s.escrow.set_token_allowed(&token, &false);
     assert!(!s.escrow.is_token_allowed(&token));
 }
+
+#[test]
+fn removing_a_token_from_the_allowlist_does_not_trap_existing_escrows() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.set_token_allowed(&s.token.address, &false);
+
+    // New escrows in that token are refused...
+    let e = &s.env;
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            &s.token.address,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &vec![e, ms(e, "x", 10, 0)],
+        ),
+        Err(Ok(Error::TokenNotAllowed))
+    );
+    // ...but the funded one can still be paid out, refunded and finished.
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    s.escrow.approve_milestone(&id, &0);
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+    assert_eq!(s.token.balance(&s.client), 9_900);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+}
