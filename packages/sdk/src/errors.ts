@@ -16,6 +16,9 @@ export type TrevloraErrorCode =
   | "InvalidReviewPeriod"
   | "AutoApprovalDisabled"
   | "ReviewPeriodNotElapsed"
+  | "SubmissionMismatch"
+  | "InvalidMilestoneTitle"
+  | "NoPendingAdmin"
   | "TransactionFailed";
 
 /** An error returned by the escrow contract, or a failed transaction. */
@@ -48,5 +51,8 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   InvalidReviewPeriod: "The review period can be at most 90 days.",
   AutoApprovalDisabled: "This escrow has no review period, so payment can only be approved by the client.",
   ReviewPeriodNotElapsed: "The client's review period hasn't ended yet.",
+  SubmissionMismatch: "The freelancer replaced the delivery after you reviewed it. Review the new one and try again.",
+  InvalidMilestoneTitle: "A milestone title must be between 1 and 128 bytes.",
+  NoPendingAdmin: "No admin handover is waiting to be accepted.",
   TransactionFailed: "The transaction failed.",
 };

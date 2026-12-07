@@ -166,10 +166,20 @@ export class Trevlora {
     return this.send(tx);
   }
 
-  /** Approve a submitted milestone; pays the freelancer in the same transaction. */
-  async approveMilestone(escrowId: bigint | number, milestone: number) {
+  /**
+   * Approve a submitted milestone; pays the freelancer in the same transaction.
+   *
+   * `reviewedSubmission` is the milestone's `submission` hash as the client saw it
+   * when reviewing. If the freelancer has replaced it since, the contract refuses
+   * with `SubmissionMismatch` rather than paying for work the client never saw.
+   */
+  async approveMilestone(escrowId: bigint | number, milestone: number, reviewedSubmission: string | Uint8Array) {
     return this.contract
-      .approve_milestone({ escrow_id: BigInt(escrowId), milestone })
+      .approve_milestone({
+        escrow_id: BigInt(escrowId),
+        milestone,
+        expected_submission: await toHash32(reviewedSubmission),
+      })
       .then((tx) => this.send(tx));
   }
 
@@ -182,10 +192,15 @@ export class Trevlora {
   /**
    * Freelancer: claim payment for a submitted milestone once the client's review
    * period has ended without a response. Only works if the escrow has a review period.
+   * `submission` is the delivery hash being claimed, as read from the milestone.
    */
-  async claimAutoApproval(escrowId: bigint | number, milestone: number) {
+  async claimAutoApproval(escrowId: bigint | number, milestone: number, submission: string | Uint8Array) {
     return this.contract
-      .claim_auto_approval({ escrow_id: BigInt(escrowId), milestone })
+      .claim_auto_approval({
+        escrow_id: BigInt(escrowId),
+        milestone,
+        expected_submission: await toHash32(submission),
+      })
       .then((tx) => this.send(tx));
   }
 

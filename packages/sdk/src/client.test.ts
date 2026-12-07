@@ -151,7 +151,7 @@ describe("sending transactions", () => {
     const signAndSend = vi.fn();
     const tx = { result: { isErr: () => true, unwrapErr: () => ({ message: "Unauthorized" }) }, signAndSend };
     const t = client({ approve_milestone: async () => tx });
-    await expect(t.approveMilestone(1, 0)).rejects.toMatchObject({ code: "Unauthorized" });
+    await expect(t.approveMilestone(1, 0, "ab".repeat(32))).rejects.toMatchObject({ code: "Unauthorized" });
     expect(signAndSend).not.toHaveBeenCalled();
   });
 
@@ -181,9 +181,9 @@ describe("sending transactions", () => {
 describe("write methods pass ids and indexes through", () => {
   it.each([
     ["fundEscrow", (t: Trevlora) => t.fundEscrow(7), "fund_escrow", { escrow_id: 7n }],
-    ["approveMilestone", (t: Trevlora) => t.approveMilestone(7n, 2), "approve_milestone", { escrow_id: 7n, milestone: 2 }],
+    ["approveMilestone", (t: Trevlora) => t.approveMilestone(7n, 2, "ab".repeat(32)), "approve_milestone", { escrow_id: 7n, milestone: 2, expected_submission: Buffer.from("ab".repeat(32), "hex") }],
     ["rejectSubmission", (t: Trevlora) => t.rejectSubmission(7, 1), "reject_submission", { escrow_id: 7n, milestone: 1 }],
-    ["claimAutoApproval", (t: Trevlora) => t.claimAutoApproval(7, 0), "claim_auto_approval", { escrow_id: 7n, milestone: 0 }],
+    ["claimAutoApproval", (t: Trevlora) => t.claimAutoApproval(7, 0, "cd".repeat(32)), "claim_auto_approval", { escrow_id: 7n, milestone: 0, expected_submission: Buffer.from("cd".repeat(32), "hex") }],
     ["claimRefund", (t: Trevlora) => t.claimRefund(7, 3), "claim_refund", { escrow_id: 7n, milestone: 3 }],
   ])("%s", async (_name, call, method, expected) => {
     const spy = vi.fn(async (_args: any) => sentTx(null));
