@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { useWallet } from "@/lib/wallet";
 import { WalletButton } from "@trevlora/ui";
 import { cx } from "./ui";
+import { Logo } from "./logo";
 import { useToast, errorText } from "./toast";
 
 const nav = [
@@ -47,7 +48,7 @@ export function Header() {
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
         <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-900">
-          <span className="grid size-7 place-items-center rounded-md bg-emerald-600 text-sm font-bold text-white">T</span>
+          <Logo size={32} />
           Trevlora
         </Link>
         <nav className="hidden gap-1 sm:flex">
