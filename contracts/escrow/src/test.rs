@@ -1070,3 +1070,24 @@ fn escrow_ids_are_sequential() {
     assert_eq!(s.escrow.escrow_count(), 3);
     assert_eq!(s.escrow.get_escrow(&b).id, 2);
 }
+
+#[test]
+fn deadline_must_be_strictly_in_the_future() {
+    let s = setup(); // now = 1_000
+    let e = &s.env;
+    let try_with = |deadline: u64| {
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            &s.token.address,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &vec![e, ms(e, "a", 10, deadline)],
+        )
+    };
+    assert_eq!(try_with(1_000), Err(Ok(Error::InvalidDeadline)));
+    assert_eq!(try_with(999), Err(Ok(Error::InvalidDeadline)));
+    assert!(try_with(1_001).is_ok());
+    assert!(try_with(0).is_ok()); // 0 means no deadline
+}
