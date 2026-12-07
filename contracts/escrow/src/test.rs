@@ -1409,3 +1409,26 @@ fn a_well_behaved_custom_token_works_end_to_end() {
     assert_eq!(tok.balance(&s.freelancer), 100);
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
 }
+
+#[test]
+fn tokens_must_be_allowlisted_even_if_they_behave() {
+    let s = setup();
+    let e = &s.env;
+    let token = e.register(fee_token::FeeToken, (0u32,));
+    // Not on the allowlist yet.
+    assert_eq!(
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            &token,
+            &None,
+            &hash(e, 0),
+            &0u64,
+            &vec![e, ms(e, "work", 100, 0)],
+        ),
+        Err(Ok(Error::TokenNotAllowed))
+    );
+    s.escrow.set_token_allowed(&token, &true);
+    s.escrow.set_token_allowed(&token, &false);
+    assert!(!s.escrow.is_token_allowed(&token));
+}
