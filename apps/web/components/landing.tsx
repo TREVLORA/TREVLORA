@@ -104,12 +104,15 @@ const roles: { role: string; can: string[]; cannot: string }[] = [
 export function RolesSection() {
   return (
     <section aria-labelledby="roles-heading">
-      <h2 id="roles-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
-        Who can do what
-      </h2>
+      <Reveal>
+        <h2 id="roles-heading" className="text-sm font-semibold uppercase tracking-wide text-slate-500">
+          Who can do what
+        </h2>
+      </Reveal>
       <div className="mt-4 grid gap-4 md:grid-cols-3">
-        {roles.map((r) => (
-          <Card key={r.role} className="flex flex-col">
+        {roles.map((r, i) => (
+          <Reveal key={r.role} className="h-full" delay={i * 120}>
+          <Card className="flex h-full flex-col">
             <h3 className="font-medium">{r.role}</h3>
             <ul className="mt-2 flex-1 space-y-1.5 text-sm text-slate-600">
               {r.can.map((c) => (
@@ -121,6 +124,7 @@ export function RolesSection() {
             </ul>
             <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">{r.cannot}</p>
           </Card>
+          </Reveal>
         ))}
       </div>
     </section>
