@@ -1186,3 +1186,17 @@ fn cancel_after_partial_release_refunds_only_the_rest() {
     );
     assert_invariant(&s, id);
 }
+
+#[test]
+fn cancel_is_blocked_while_a_milestone_is_disputed() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &1, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &1, &s.client);
+    assert_eq!(
+        s.escrow.try_cancel_escrow(&id, &s.freelancer),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Funded);
+}
