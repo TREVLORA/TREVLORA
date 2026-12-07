@@ -320,7 +320,10 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [Contract reference](docs/smart-contracts.md) | State machine, functions, events, errors, invariants |
 | [Security model](docs/security.md) | Trust assumptions, enforced rules, known limitations |
 | [Integration guide](docs/integration-guide.md) | Using the SDK in your own app |
-| [Document service](apps/api/README.md) | API, configuration and limitations |
+| [Document service](apps/api/README.md) | Configuration and limitations |
+| [API reference](docs/api-reference.md) | HTTP endpoints, auth and error codes |
+| [Events](docs/events.md) | Contract events and their ordering |
+| [State machine](docs/state-machine.md) | Escrow and milestone transitions |
 | [Deployment](docs/deployment.md) | Hosting the API and web app |
 
 ## 🗺️ Roadmap
