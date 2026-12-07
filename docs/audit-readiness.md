@@ -1,0 +1,43 @@
+# Audit readiness
+
+> **Trevlora has not been independently audited.** Treat it as Testnet software. Do not use it with real funds until an independent security review has been completed and published.
+
+This page does not replace an audit. It tells a reviewer where to look: what the contract protects, which functions matter for each concern, and which tests pin the behavior today. Everything here is checked against the code in `contracts/escrow/src`. If you find it out of date, that is a bug in the docs, so please open an issue.
+
+## Scope
+
+| In scope | Where |
+|---|---|
+| Escrow contract (Rust, Soroban) | `contracts/escrow/src` |
+| Generated bindings must match the contract | `packages/sdk/src/generated.ts`, checked by CI |
+| Document service: hashes, access control, sign-in | `apps/api/src` |
+
+Out of scope for the contract review: the web app and the SDK, which hold no keys and cannot move funds on their own, though a malicious front end could still show misleading information.
+
+## What a reviewer should try to break
+
+| Concern | Where to read | Pinned by tests |
+|---|---|---|
+| **Authorization.** Every state-changing function calls `require_auth` on the caller and then checks the caller's role. Look for any path that skips either. | all `pub fn` in `lib.rs`, from `create_escrow` to `cancel_escrow` | `only_client_can_fund_and_approve_only_freelancer_submits`, `approve_without_client_auth_fails`, `approval_requires_the_clients_authorization`, `only_the_arbiter_can_split_a_dispute`, `cancel_permissions_before_and_after_funding`, `cancel_rules` |
+| **Token transfers.** All payouts go through one helper, `pay`. Funds should only ever reach the client or the freelancer. Fee-on-transfer tokens are rejected at funding (`TransferMismatch`). | `pay`, `fund_escrow` | `fee_on_transfer_tokens_are_rejected_at_funding`, `a_token_that_moves_nothing_is_rejected`, `contract_balance_matches_remaining_across_escrows` |
+| **Dispute resolution.** A dispute freezes a milestone. The client can only concede in full, the freelancer can only refund in full, and only the arbiter can split. Every dispute ends `Resolved`. | `raise_dispute`, `resolve_dispute` | `dispute_resolution_rules`, `disputed_milestone_blocks_normal_settlement`, `disputed_milestone_cannot_be_refunded`, `cancel_is_blocked_while_a_milestone_is_disputed` |
+| **Accounting.** For every escrow, `released + refunded + remaining = total`, with nothing negative. | `pay`, `release_milestone` | `assert_invariant`, called after state changes, and the randomized `accounting_invariant_random_sequences` |
+| **Review period and auto-approval.** A freelancer can claim only after the period, only for a submitted milestone, and never while it is disputed. | `submit_milestone`, `claim_auto_approval` | `freelancer_can_claim_after_the_review_period`, `auto_approval_needs_an_undisputed_submission`, `resubmitting_restarts_the_review_period` |
+| **Storage expiration.** Escrows live in persistent storage. Each read or write extends the TTL by about 120 days (`BUMP_AMOUNT`) once under 30 days remain (`BUMP_THRESHOLD`). An escrow untouched for longer than that needs a manual TTL extension or restore. | `storage.rs` | not yet covered by a test. A good first contribution |
+| **Admin powers.** The admin can edit the token allowlist and hand over the role, and cannot touch funds. Removing a token from the allowlist must not trap existing escrows. | `set_token_allowed`, `set_admin` | `admin_manages_allowlist_only`, `admin_handover_moves_the_allowlist_power`, `removing_a_token_from_the_allowlist_does_not_trap_existing_escrows` |
+| **Arithmetic.** Amounts are `i128`. Additions are checked and release builds keep `overflow-checks = true`. | `create_escrow` | `create_validation`, `review_deadline_overflow_is_an_error_not_a_wrap` |
+
+## Known gaps in testing
+
+- No test advances ledgers far enough to expire storage, so TTL behavior is reasoned about, not proven.
+- No formal verification or fuzzing beyond the randomized invariant test.
+- The wallet-to-payment browser journey is not covered by automated end-to-end tests (see the roadmap).
+
+## How to run what exists
+
+```bash
+cargo test -p trevlora-escrow
+cargo clippy -p trevlora-escrow --all-targets -- -D warnings
+```
+
+Reporting a vulnerability: see [SECURITY.md](../SECURITY.md). Please do not file public issues for exploitable bugs.

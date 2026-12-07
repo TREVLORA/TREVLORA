@@ -17,6 +17,9 @@
 **Open-source, non-custodial escrow and milestone payments.**<br>
 Lock funds in a Soroban smart contract. Release them as work is approved.
 
+> [!WARNING]
+> **Testnet only. The contract has not been independently audited.** Do not use it with real funds. See the [security model](docs/security.md) and the [audit-readiness guide](docs/audit-readiness.md) for what has and has not been reviewed.
+
 [Quick start](#-quick-start) ·
 [How it works](#-how-it-works) ·
 [SDK](#-sdk) ·
