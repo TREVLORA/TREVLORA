@@ -1219,3 +1219,22 @@ fn cancelled_escrow_is_final() {
         Err(Ok(Error::InvalidEscrowState))
     );
 }
+
+#[test]
+fn completed_escrow_is_final() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    for i in 0..3 {
+        s.escrow.submit_milestone(&id, &i, &hash(&s.env, 1));
+        s.escrow.approve_milestone(&id, &i);
+    }
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+    assert!(s.escrow.try_cancel_escrow(&id, &s.freelancer).is_err());
+    assert!(s
+        .escrow
+        .try_submit_milestone(&id, &0, &hash(&s.env, 2))
+        .is_err());
+    assert!(s.escrow.try_claim_auto_approval(&id, &0).is_err());
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+}
