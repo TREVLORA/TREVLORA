@@ -4,6 +4,7 @@ The Trevlora web app: a Next.js 16 app that talks to the escrow contract through
 
 ```bash
 pnpm --filter @trevlora/sdk build   # once, or after SDK changes
+pnpm --filter @trevlora/ui build    # once, or after UI changes
 pnpm --filter @trevlora/api dev     # document service on :8787 (separate terminal)
 pnpm --filter @trevlora/web dev
 ```

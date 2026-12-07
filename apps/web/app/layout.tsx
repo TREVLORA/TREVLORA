@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/header";
 import { ToastProvider } from "@/components/toast";
 import { WalletProvider } from "@/lib/wallet";
+import "@trevlora/ui/styles.css";
 import "./globals.css";
 
 const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
