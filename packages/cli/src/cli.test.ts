@@ -82,3 +82,22 @@ describe("list", () => {
     }
   });
 });
+
+describe("events", () => {
+  const events: EscrowEvent[] = [
+    { type: "escrow_created", escrowId: 7n, data: {}, ledger: 100, at: new Date("2027-01-10T12:00:00Z"), txHash: "a".repeat(64), id: "1" },
+    { type: "milestone_released", escrowId: 7n, data: { amount: 5n }, ledger: 105, at: new Date("2027-01-11T12:00:00Z"), txHash: "b".repeat(64), id: "2" },
+  ];
+  it("prints one line per event, oldest first as given", async () => {
+    const out = await run(["events", "7"], reader({ getEvents: async () => events }));
+    const lines = out.split("\n");
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("2027-01-10T12:00:00.000Z");
+    expect(lines[0]).toContain("escrow_created");
+    expect(lines[1]).toContain("milestone_released");
+    expect(lines[1]).toContain("ledger 105");
+  });
+  it("explains an empty result", async () => {
+    expect(await run(["events", "7"], reader())).toMatch(/retention window/);
+  });
+});
