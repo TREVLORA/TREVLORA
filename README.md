@@ -372,6 +372,9 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [Events](docs/events.md) | Contract events and their ordering |
 | [State machine](docs/state-machine.md) | Escrow and milestone transitions |
 | [Deployment](docs/deployment.md) | Hosting the API and web app |
+| [FAQ](docs/faq.md) and [glossary](docs/glossary.md) | Short answers and the terms we use |
+| [Audit readiness](docs/audit-readiness.md) | Where each security property lives in the code and tests |
+| [All documentation](docs/README.md) | The full index |
 
 ## 🗺️ Roadmap
 
