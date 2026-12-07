@@ -33,3 +33,29 @@ describe("help", () => {
     await expect(run(["frobnicate"], reader())).rejects.toThrow(UsageError);
   });
 });
+
+describe("get", () => {
+  it("prints a readable summary", async () => {
+    const out = await run(["get", "7"], reader());
+    expect(out).toContain("Escrow #7  Funded");
+    expect(out).toContain("arbiter     none");
+    expect(out).toContain("review      off");
+    expect(out).toContain("funds       total 300, released 100, refunded 0, held 200");
+    expect(out).toContain("0. Design  100  Released");
+    expect(out).toContain("1. Build  200  Pending  due 2027-03-01");
+  });
+  it("asks the reader for the right id", async () => {
+    const r = reader();
+    await run(["get", "42"], r);
+    expect(r.getEscrow).toHaveBeenCalledWith(42n);
+  });
+  it("shows the review period when there is one", async () => {
+    const out = await run(["get", "7"], reader({ getEscrow: async () => escrow({ reviewPeriod: 604_800 }) }));
+    expect(out).toContain("review      604800s");
+  });
+  it("rejects missing or malformed ids", async () => {
+    for (const args of [["get"], ["get", "abc"], ["get", "0"], ["get", "-1"], ["get", "1.5"]]) {
+      await expect(run(args, reader()), args.join(" ")).rejects.toThrow(UsageError);
+    }
+  });
+});
