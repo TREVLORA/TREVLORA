@@ -4,6 +4,13 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 
 ## Unreleased
 
+### Changed (breaking, new Testnet contract)
+- `approve_milestone` and `claim_auto_approval` take `expected_submission`, and fail with `SubmissionMismatch` if the freelancer replaced the delivery after it was reviewed. SDK: `approveMilestone(id, i, reviewedSubmission)` and `claimAutoApproval(id, i, submission)`.
+- Rejecting a submission clears it, so a milestone nobody delivered acceptably can be refunded after its deadline.
+- Milestone titles must be 1 to 128 bytes (`InvalidMilestoneTitle`).
+- `set_admin` is replaced by `propose_admin` and `accept_admin`.
+- Redeployed to Testnet at `CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX`. Escrows on the previous contract keep its old behaviour.
+
 ### Security
 - Web: documents are now verified against the hash read from the contract, not one supplied by the document service.
 - API: request bodies are capped before being read, the last `X-Forwarded-For` entry is used behind a trusted proxy, and malformed numeric settings stop startup instead of disabling rate limits.
