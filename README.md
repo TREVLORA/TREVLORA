@@ -210,6 +210,18 @@ stellar contract build --package trevlora-escrow
 ```
 </details>
 
+## 🔍 Inspect from the terminal
+
+```bash
+pnpm --filter @trevlora/sdk build
+pnpm --filter @trevlora/cli start get 1          # one escrow
+pnpm --filter @trevlora/cli start list --limit 5 # newest first
+pnpm --filter @trevlora/cli start events 3       # on-chain history
+pnpm --filter @trevlora/cli start hash "terms text"  # compare with the on-chain fingerprint
+```
+
+Read-only, no wallet needed, `--json` for scripts. See [packages/cli](packages/cli).
+
 ## 🧰 SDK
 
 ```bash
@@ -283,6 +295,7 @@ flowchart LR
 contracts/escrow/    Soroban escrow contract (Rust) and its tests
 packages/sdk/        @trevlora/sdk: typed client, generated from the contract spec
 packages/ui/         @trevlora/ui: React status badges, wallet button, milestone list
+packages/cli/        @trevlora/cli: read-only command line inspector
 apps/web/            Next.js web app
 apps/api/            Document service: stores terms and deliveries, checked against on-chain hashes
 examples/            Runnable Testnet scripts: full flow and auto-approval
