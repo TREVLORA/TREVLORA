@@ -1,0 +1,37 @@
+# Document service API
+
+The service stores agreement text and delivery links off-chain. Everything it stores must hash (SHA-256) to a value already on the contract, so it cannot show different documents than the ones the parties committed to. See [apps/api](../apps/api/README.md) for configuration.
+
+All request and response bodies are JSON. Authenticated routes need `Authorization: Bearer <token>`.
+
+## Sign in (SEP-10)
+
+### `GET /auth/challenge?account=G...`
+Returns `{ transaction, network_passphrase }`: a challenge transaction for the wallet to sign. `400` for an invalid account.
+
+### `POST /auth/token`
+Body `{ "transaction": "<signed challenge XDR>" }`. Returns `{ token, account, expiresIn }`. `401` if the challenge is unsigned, signed by the wrong key, or expired. `400` if the transaction is missing.
+
+## Documents
+
+Routes take the escrow id from the URL (`400` if it isn't a positive integer) and check your role against the on-chain escrow: `client`, `freelancer` or `arbiter`. Anyone else gets `403`.
+
+### `PUT /escrows/:id/terms`
+Body `{ "content": "..." }`, up to 50,000 bytes. Client only. The SHA-256 of `content` must equal the escrow's on-chain `termsHash`. `403` for other roles, `422` on hash mismatch, `413` if too large.
+
+### `PUT /escrows/:id/milestones/:milestone/delivery`
+Body `{ "content": "..." }`, up to 10,000 bytes. Freelancer only. Submit on-chain first: the SHA-256 must equal the milestone's current on-chain `submission`, otherwise `422`. `404` for an unknown milestone.
+
+### `GET /escrows/:id/documents`
+Returns `{ terms, deliveries }` to the client, freelancer or arbiter. `terms` is `null` if not uploaded (or if the stored text no longer matches the on-chain hash). Each delivery has `milestone`, `hash`, `content`, `createdAt` and `current` (true for the submission under review).
+
+## Other
+
+### `GET /health`
+Returns `{ ok: true, contractId }`.
+
+## Errors and limits
+
+Errors are `{ "error": "message" }` with a status code: `400` bad input, `401` not signed in, `403` wrong role, `404` unknown escrow or milestone, `413` content too large, `422` content doesn't match the on-chain hash, `429` rate limited (with `Retry-After` seconds).
+
+Sign-in is limited per IP and uploads per wallet. See the [service README](../apps/api/README.md) for the settings.
