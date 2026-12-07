@@ -69,4 +69,11 @@ describe("fetchEscrowEvents", () => {
     expect(events.map((e) => e.type)).toEqual(["escrow_completed"]);
     expect(getEvents).toHaveBeenCalledTimes(3);
   });
+
+  it("stops after maxPages even if the cursor never advances", async () => {
+    const stuck = () => ({ events: [], cursor: cursorAt(10), latestLedger: 1000 });
+    const { server, getEvents } = fakeServer(Array.from({ length: 10 }, stuck));
+    await fetchEscrowEvents(server, "CONTRACT", 1n, { maxPages: 3 });
+    expect(getEvents).toHaveBeenCalledTimes(4); // the first request plus three more
+  });
 });
