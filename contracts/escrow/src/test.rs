@@ -63,6 +63,15 @@ fn ms(env: &Env, title: &str, amount: i128, deadline: u64) -> MilestoneInput {
 }
 
 /// The README example: $500 over three milestones.
+/// The submission an honest caller would name: the milestone's current one, or
+/// an all-zero hash when there is none (or no such milestone).
+fn cur(s: &Setup, id: &u64, milestone: &u32) -> BytesN<32> {
+    match s.escrow.try_get_milestone(id, milestone) {
+        Ok(Ok(m)) => m.submission.unwrap_or_else(|| hash(&s.env, 0)),
+        _ => hash(&s.env, 0),
+    }
+}
+
 fn create_500(s: &Setup) -> u64 {
     let e = &s.env;
     s.escrow.create_escrow(
@@ -106,7 +115,7 @@ fn happy_path_three_milestones() {
         let before = s.token.balance(&s.freelancer);
         s.escrow
             .submit_milestone(&id, &i, &hash(&s.env, i as u8 + 1));
-        s.escrow.approve_milestone(&id, &i);
+        s.escrow.approve_milestone(&id, &i, &cur(&s, &id, &i));
         assert_eq!(s.token.balance(&s.freelancer), before + amount);
         assert_invariant(&s, id);
     }
@@ -133,7 +142,7 @@ fn only_client_can_fund_and_approve_only_freelancer_submits() {
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
     assert_eq!(s.env.auths()[0].0, s.freelancer);
 
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     assert_eq!(s.env.auths()[0].0, s.client);
 }
 
@@ -145,7 +154,7 @@ fn approve_without_client_auth_fails() {
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
     s.env.set_auths(&[]); // nobody signs
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
 }
 
 #[test]
@@ -154,10 +163,10 @@ fn cannot_pay_milestone_twice() {
     let id = create_500(&s);
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
 
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &0),
+        s.escrow.try_approve_milestone(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(
@@ -177,11 +186,11 @@ fn cannot_approve_unsubmitted_or_unfunded() {
     );
     s.escrow.fund_escrow(&id);
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &0),
+        s.escrow.try_approve_milestone(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &7),
+        s.escrow.try_approve_milestone(&id, &7, &cur(&s, &id, &7)),
         Err(Ok(Error::MilestoneNotFound))
     );
     assert_eq!(
@@ -345,7 +354,7 @@ fn reject_then_resubmit() {
     let m = s.escrow.get_milestone(&id, &0);
     assert_eq!(m.status, MilestoneStatus::Pending);
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &0),
+        s.escrow.try_approve_milestone(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2));
@@ -353,7 +362,7 @@ fn reject_then_resubmit() {
         s.escrow.get_milestone(&id, &0).submission,
         Some(hash(&s.env, 2))
     );
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     assert_eq!(s.token.balance(&s.freelancer), 100);
 }
 
@@ -366,7 +375,7 @@ fn disputed_milestone_blocks_normal_settlement() {
     s.escrow.raise_dispute(&id, &0, &s.client);
 
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &0),
+        s.escrow.try_approve_milestone(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(
@@ -484,28 +493,9 @@ fn late_submission_blocks_refund() {
         s.escrow.try_claim_refund(&id, &0),
         Err(Ok(Error::InvalidMilestoneState))
     );
-    // Even after the client rejects it, the delivery attempt is on record.
+    // Once the client rejects it, nothing acceptable was delivered and the refund works.
     s.escrow.reject_submission(&id, &0);
-    assert_eq!(
-        s.escrow.try_claim_refund(&id, &0),
-        Err(Ok(Error::InvalidMilestoneState))
-    );
-}
-
-#[test]
-fn approval_pays_whatever_submission_is_current() {
-    // Known limitation (docs/self-review.md, finding 1): approve_milestone does
-    // not name the submission being approved, so a resubmission that lands
-    // before the approval is the one that gets paid.
-    let s = setup();
-    let id = create_500(&s);
-    s.escrow.fund_escrow(&id);
-    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1)); // what the client reviewed
-    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2)); // replaced before approval lands
-    s.escrow.approve_milestone(&id, &0);
-    let m = s.escrow.get_milestone(&id, &0);
-    assert_eq!(m.status, MilestoneStatus::Released);
-    assert_eq!(m.submission, Some(hash(&s.env, 2)));
+    s.escrow.claim_refund(&id, &0);
 }
 
 #[test]
@@ -524,7 +514,7 @@ fn cancel_rules() {
     let id = create_500(&s);
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     assert_eq!(
         s.escrow.try_cancel_escrow(&id, &s.client),
         Err(Ok(Error::Unauthorized))
@@ -582,7 +572,7 @@ fn escrows_are_isolated() {
     s.escrow.fund_escrow(&a);
     s.escrow.fund_escrow(&b);
     s.escrow.submit_milestone(&a, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&a, &0);
+    s.escrow.approve_milestone(&a, &0, &cur(&s, &a, &0));
     assert_eq!(s.escrow.get_escrow(&b).released_amount, 0);
     assert_eq!(s.token.balance(&s.escrow.address), 900);
 }
@@ -604,7 +594,7 @@ fn admin_manages_allowlist_only() {
     s.escrow.set_token_allowed(&s.token.address, &false);
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(e, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     assert_eq!(s.token.balance(&s.freelancer), 100);
 }
 
@@ -666,7 +656,7 @@ fn accounting_invariant_random_sequences() {
                     .map_err(|_| ()),
                 1 => s
                     .escrow
-                    .try_approve_milestone(&id, &mi)
+                    .try_approve_milestone(&id, &mi, &cur(&s, &id, &mi))
                     .map(|_| ())
                     .map_err(|_| ()),
                 2 => s
@@ -697,7 +687,9 @@ fn accounting_invariant_random_sequences() {
                     .map(|_| ())
                     .map_err(|_| ()),
                 7 => {
-                    let r = s.escrow.try_claim_auto_approval(&id, &mi);
+                    let r = s
+                        .escrow
+                        .try_claim_auto_approval(&id, &mi, &cur(&s, &id, &mi));
                     if matches!(r, Ok(Ok(()))) {
                         auto_claims += 1;
                     }
@@ -754,7 +746,7 @@ fn completion_event_comes_last() {
     );
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(e, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
 
     let ours = e.events().all().filter_by_contract(&s.escrow.address);
     let events = ours.events();
@@ -858,11 +850,11 @@ fn freelancer_can_claim_after_the_review_period() {
     // One second early is too early; exactly on time works.
     at(&s, 1_000 + 7 * DAY - 1);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::ReviewPeriodNotElapsed))
     );
     at(&s, 1_000 + 7 * DAY);
-    s.escrow.claim_auto_approval(&id, &0);
+    s.escrow.claim_auto_approval(&id, &0, &cur(&s, &id, &0));
 
     assert_eq!(
         s.env.auths()[0].0,
@@ -880,11 +872,11 @@ fn freelancer_can_claim_after_the_review_period() {
 
     // Cannot be paid twice, by either path.
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &0),
+        s.escrow.try_approve_milestone(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
 }
@@ -896,7 +888,7 @@ fn auto_approval_requires_a_review_period() {
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
     at(&s, 1_000 + 365 * DAY);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::AutoApprovalDisabled))
     );
     assert_eq!(s.token.balance(&s.freelancer), 0);
@@ -909,11 +901,11 @@ fn auto_approval_needs_an_undisputed_submission() {
     // Nothing submitted yet.
     at(&s, 1_000 + 2 * DAY);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &9),
+        s.escrow.try_claim_auto_approval(&id, &9, &cur(&s, &id, &9)),
         Err(Ok(Error::MilestoneNotFound))
     );
 
@@ -923,7 +915,7 @@ fn auto_approval_needs_an_undisputed_submission() {
     s.escrow.raise_dispute(&id, &0, &s.client);
     at(&s, 5_000 + 2 * DAY);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
     assert_eq!(s.token.balance(&s.freelancer), 0);
@@ -938,7 +930,7 @@ fn a_late_client_can_still_act_until_the_freelancer_claims() {
     // The window has passed but nobody has claimed, so the client may still reject.
     s.escrow.reject_submission(&id, &0);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidMilestoneState))
     );
 }
@@ -955,11 +947,11 @@ fn resubmitting_restarts_the_review_period() {
     // The first submission's window would have ended now, but the new one has not.
     at(&s, 1_000 + DAY);
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::ReviewPeriodNotElapsed))
     );
     at(&s, 1_000 + DAY / 2 + DAY);
-    s.escrow.claim_auto_approval(&id, &0);
+    s.escrow.claim_auto_approval(&id, &0, &cur(&s, &id, &0));
     assert_eq!(s.token.balance(&s.freelancer), 100);
 }
 
@@ -982,7 +974,7 @@ fn final_auto_approval_completes_the_escrow_with_events_in_order() {
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(e, 1));
     at(&s, 1_000 + DAY);
-    s.escrow.claim_auto_approval(&id, &0);
+    s.escrow.claim_auto_approval(&id, &0, &cur(&s, &id, &0));
     // Read events straight away: later calls would replace them.
     let ours = e.events().all().filter_by_contract(&s.escrow.address);
     let ev = ours.events();
@@ -1029,7 +1021,7 @@ fn unknown_escrow_ids_are_rejected_everywhere() {
         Err(Ok(Error::EscrowNotFound))
     );
     assert_eq!(
-        s.escrow.try_approve_milestone(&99, &0),
+        s.escrow.try_approve_milestone(&99, &0, &cur(&s, &99, &0)),
         Err(Ok(Error::EscrowNotFound))
     );
     assert_eq!(
@@ -1041,7 +1033,7 @@ fn unknown_escrow_ids_are_rejected_everywhere() {
         Err(Ok(Error::EscrowNotFound))
     );
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&99, &0),
+        s.escrow.try_claim_auto_approval(&99, &0, &cur(&s, &99, &0)),
         Err(Ok(Error::EscrowNotFound))
     );
     assert_eq!(
@@ -1064,7 +1056,7 @@ fn milestone_index_out_of_range_is_rejected() {
         Err(Ok(Error::MilestoneNotFound))
     );
     assert_eq!(
-        s.escrow.try_approve_milestone(&id, &3),
+        s.escrow.try_approve_milestone(&id, &3, &cur(&s, &id, &3)),
         Err(Ok(Error::MilestoneNotFound))
     );
     assert_eq!(
@@ -1213,7 +1205,7 @@ fn cancel_after_partial_release_refunds_only_the_rest() {
     let id = create_500(&s);
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     s.escrow.cancel_escrow(&id, &s.freelancer);
 
     assert_eq!(s.token.balance(&s.freelancer), 100);
@@ -1272,7 +1264,7 @@ fn completed_escrow_is_final() {
     s.escrow.fund_escrow(&id);
     for i in 0..3 {
         s.escrow.submit_milestone(&id, &i, &hash(&s.env, 1));
-        s.escrow.approve_milestone(&id, &i);
+        s.escrow.approve_milestone(&id, &i, &cur(&s, &id, &i));
     }
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
     assert!(s.escrow.try_cancel_escrow(&id, &s.freelancer).is_err());
@@ -1280,7 +1272,10 @@ fn completed_escrow_is_final() {
         .escrow
         .try_submit_milestone(&id, &0, &hash(&s.env, 2))
         .is_err());
-    assert!(s.escrow.try_claim_auto_approval(&id, &0).is_err());
+    assert!(s
+        .escrow
+        .try_claim_auto_approval(&id, &0, &cur(&s, &id, &0))
+        .is_err());
     assert_eq!(s.token.balance(&s.escrow.address), 0);
 }
 
@@ -1288,8 +1283,13 @@ fn completed_escrow_is_final() {
 fn admin_handover_moves_the_allowlist_power() {
     let s = setup();
     let new_admin = Address::generate(&s.env);
-    s.escrow.set_admin(&new_admin);
+    s.escrow.propose_admin(&new_admin);
+    // Nothing moves until the new admin accepts.
+    assert_ne!(s.escrow.admin(), new_admin);
+    assert_eq!(s.escrow.pending_admin(), Some(new_admin.clone()));
+    s.escrow.accept_admin();
     assert_eq!(s.escrow.admin(), new_admin);
+    assert_eq!(s.escrow.pending_admin(), None);
     let other = Address::generate(&s.env);
     s.escrow.set_token_allowed(&other, &true);
     assert!(s.escrow.is_token_allowed(&other));
@@ -1307,7 +1307,7 @@ fn review_deadline_overflow_is_an_error_not_a_wrap() {
     at(&s, u64::MAX - 10);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
     assert_eq!(
-        s.escrow.try_claim_auto_approval(&id, &0),
+        s.escrow.try_claim_auto_approval(&id, &0, &cur(&s, &id, &0)),
         Err(Ok(Error::InvalidReviewPeriod))
     );
     assert_eq!(s.token.balance(&s.freelancer), 0);
@@ -1321,7 +1321,7 @@ fn contract_balance_matches_remaining_across_escrows() {
     s.escrow.fund_escrow(&a);
     s.escrow.fund_escrow(&b);
     s.escrow.submit_milestone(&a, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&a, &0);
+    s.escrow.approve_milestone(&a, &0, &cur(&s, &a, &0));
     s.escrow.cancel_escrow(&b, &s.freelancer);
 
     let held = s.escrow.get_escrow(&a).remaining() + s.escrow.get_escrow(&b).remaining();
@@ -1335,7 +1335,7 @@ fn approval_requires_the_clients_authorization() {
     let id = create_500(&s);
     s.escrow.fund_escrow(&id);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     // approve_milestone requires the client, and only the client.
     let auths = s.env.auths();
     assert_eq!(auths[0].0, s.client);
@@ -1450,7 +1450,7 @@ fn a_well_behaved_custom_token_works_end_to_end() {
     s.escrow.fund_escrow(&id);
     assert_eq!(tok.balance(&s.escrow.address), 100);
     s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     assert_eq!(tok.balance(&s.freelancer), 100);
     assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
 }
@@ -1501,9 +1501,128 @@ fn removing_a_token_from_the_allowlist_does_not_trap_existing_escrows() {
     );
     // ...but the funded one can still be paid out, refunded and finished.
     s.escrow.submit_milestone(&id, &0, &hash(e, 1));
-    s.escrow.approve_milestone(&id, &0);
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
     s.escrow.cancel_escrow(&id, &s.freelancer);
     assert_eq!(s.token.balance(&s.freelancer), 100);
     assert_eq!(s.token.balance(&s.client), 9_900);
     assert_eq!(s.token.balance(&s.escrow.address), 0);
+}
+
+#[test]
+fn admin_handover_needs_a_pending_proposal_and_the_proposed_signature() {
+    let s = setup();
+    assert_eq!(s.escrow.try_accept_admin(), Err(Ok(Error::NoPendingAdmin)));
+
+    let typo = Address::generate(&s.env);
+    s.escrow.propose_admin(&typo);
+    // A wrong proposal changes nothing, and the old admin can replace it.
+    let old = s.escrow.admin();
+    let right = Address::generate(&s.env);
+    s.escrow.propose_admin(&right);
+    assert_eq!(s.escrow.admin(), old);
+    assert_eq!(s.escrow.pending_admin(), Some(right.clone()));
+    s.escrow.accept_admin();
+    let auths = s.env.auths();
+    assert_eq!(auths[auths.len() - 1].0, right);
+    assert_eq!(s.escrow.admin(), right);
+}
+
+#[test]
+fn approval_must_name_the_submission_that_was_reviewed() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1)); // what the client reviewed
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2)); // replaced before the approval lands
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::SubmissionMismatch))
+    );
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Submitted
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+    // Naming the current one works.
+    s.escrow.approve_milestone(&id, &0, &hash(&s.env, 2));
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Released
+    );
+    assert_invariant(&s, id);
+}
+
+#[test]
+fn auto_approval_must_name_the_current_submission_too() {
+    let s = setup();
+    let id = funded_with_review(&s, 1_000);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2));
+    at(&s, s.env.ledger().timestamp() + 1_000);
+    assert_eq!(
+        s.escrow.try_claim_auto_approval(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::SubmissionMismatch))
+    );
+    s.escrow.claim_auto_approval(&id, &0, &hash(&s.env, 2));
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Released
+    );
+}
+
+#[test]
+fn approving_something_not_submitted_is_a_state_error_not_a_mismatch() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn rejection_clears_the_submission_so_the_deadline_refund_works() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.env.ledger().with_mut(|l| l.timestamp = 4_000);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.reject_submission(&id, &0);
+    let m = s.escrow.get_milestone(&id, &0);
+    assert_eq!(
+        (m.status, m.submission, m.submitted_at),
+        (MilestoneStatus::Pending, None, 0)
+    );
+    // The freelancer never delivered anything acceptable: after the deadline the client can reclaim it.
+    s.env.ledger().with_mut(|l| l.timestamp = 6_000);
+    s.escrow.claim_refund(&id, &0);
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Refunded
+    );
+    assert_invariant(&s, id);
+}
+
+#[test]
+fn milestone_titles_must_be_present_and_short() {
+    let s = setup();
+    let e = &s.env;
+    let try_title = |title: &str| {
+        s.escrow.try_create_escrow(
+            &s.client,
+            &s.freelancer,
+            &s.token.address,
+            &None,
+            &hash(e, 9),
+            &0,
+            &vec![e, ms(e, title, 10, 0)],
+        )
+    };
+    assert_eq!(try_title(""), Err(Ok(Error::InvalidMilestoneTitle)));
+    assert_eq!(
+        try_title(&"x".repeat(MAX_TITLE_BYTES as usize + 1)),
+        Err(Ok(Error::InvalidMilestoneTitle))
+    );
+    assert!(try_title(&"x".repeat(MAX_TITLE_BYTES as usize)).is_ok());
 }
