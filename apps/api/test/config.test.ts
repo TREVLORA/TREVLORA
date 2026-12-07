@@ -57,3 +57,23 @@ describe("CORS origins", () => {
     expect(c.allowedOrigins).toEqual(["https://a.com", "https://b.com", "https://c.com"]);
   });
 });
+
+describe("sessions and secrets", () => {
+  it("uses a one-hour session unless TOKEN_TTL says otherwise", () => {
+    expect(loadConfig({}).auth.tokenTtl).toBe(3600);
+    expect(loadConfig({ TOKEN_TTL: "60" }).auth.tokenTtl).toBe(60);
+  });
+  it("marks secrets as ephemeral only without TOKEN_SECRET", () => {
+    expect(loadConfig({}).ephemeralSecrets).toBe(true);
+    expect(loadConfig({ TOKEN_SECRET: "s" }).ephemeralSecrets).toBe(false);
+  });
+  it("prefers an explicit SERVER_SECRET for the sign-in key", async () => {
+    const { Keypair } = await import("@stellar/stellar-sdk");
+    const kp = Keypair.random();
+    const c = loadConfig({ TOKEN_SECRET: "s", SERVER_SECRET: kp.secret() });
+    expect(c.auth.serverKeypair.publicKey()).toBe(kp.publicKey());
+  });
+  it("accepts production settings when both required variables exist", () => {
+    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s" })).not.toThrow();
+  });
+});
