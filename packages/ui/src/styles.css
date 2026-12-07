@@ -1,0 +1,59 @@
+/*
+ * Styles for @trevlora/ui. Plain CSS, no Tailwind required. Override the
+ * custom properties on :root (or any ancestor) to match your brand.
+ */
+:root {
+  --tv-accent: #0f172a;
+  --tv-accent-text: #fff;
+  --tv-border: #e2e8f0;
+  --tv-muted: #64748b;
+}
+
+.tv-badge {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 9999px;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  box-shadow: inset 0 0 0 1px var(--tv-ring);
+  background: var(--tv-bg);
+  color: var(--tv-fg);
+}
+.tv-badge[data-tone="slate"] { --tv-bg: #f1f5f9; --tv-fg: #334155; --tv-ring: #e2e8f0; }
+.tv-badge[data-tone="blue"] { --tv-bg: #f0f9ff; --tv-fg: #0369a1; --tv-ring: #bae6fd; }
+.tv-badge[data-tone="amber"] { --tv-bg: #fffbeb; --tv-fg: #92400e; --tv-ring: #fde68a; }
+.tv-badge[data-tone="emerald"] { --tv-bg: #ecfdf5; --tv-fg: #047857; --tv-ring: #a7f3d0; }
+.tv-badge[data-tone="rose"] { --tv-bg: #fff1f2; --tv-fg: #be123c; --tv-ring: #fecdd3; }
+.tv-badge[data-tone="violet"] { --tv-bg: #f5f3ff; --tv-fg: #6d28d9; --tv-ring: #ddd6fe; }
+
+.tv-button {
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.9rem;
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+  background: var(--tv-accent);
+  color: var(--tv-accent-text);
+}
+.tv-button[data-variant="ghost"] { background: transparent; color: inherit; border-color: var(--tv-border); }
+.tv-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.tv-button:focus-visible { outline: 2px solid var(--tv-accent); outline-offset: 2px; }
+
+.tv-wallet { display: inline-flex; align-items: center; gap: 0.5rem; }
+.tv-wallet-address { font-family: ui-monospace, monospace; font-size: 0.875rem; }
+
+.tv-milestones { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
+.tv-milestone {
+  border: 1px solid var(--tv-border);
+  border-radius: 0.75rem;
+  padding: 0.75rem 1rem;
+  display: grid;
+  gap: 0.5rem;
+}
+.tv-milestone-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.tv-milestone-title { font-weight: 500; margin-right: auto; }
+.tv-milestone-meta { color: var(--tv-muted); font-size: 0.8125rem; }
