@@ -12,11 +12,14 @@ export function Reveal({
   as: Tag = "div",
   className,
   threshold = 0.3,
+  delay = 0,
   children,
 }: {
   as?: ElementType;
   className?: string;
   threshold?: number;
+  /** Milliseconds to wait after becoming visible. Stagger siblings with index * 100. */
+  delay?: number;
   children: ReactNode;
 }) {
   const ref = useRef<HTMLElement | null>(null);
@@ -44,7 +47,12 @@ export function Reveal({
   }, [threshold]);
 
   return (
-    <Tag ref={ref} className={className ? `reveal ${className}` : "reveal"} data-in={shown ? "" : undefined}>
+    <Tag
+      ref={ref}
+      className={className ? `reveal ${className}` : "reveal"}
+      data-in={shown ? "" : undefined}
+      style={delay ? { transitionDelay: `${delay}ms` } : undefined}
+    >
       {children}
     </Tag>
   );
