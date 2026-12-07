@@ -102,3 +102,46 @@ describe("escrowCount and listEscrows", () => {
     expect(await fake({}).listEscrows()).toEqual([]);
   });
 });
+
+/** A fake assembled transaction that succeeds with `value` and reports `hash`. */
+const sentTx = (value: unknown, hash = "abc123") => {
+  const result = { isErr: () => false, unwrap: () => value, unwrapErr: () => undefined };
+  return { result, signAndSend: async () => ({ result, sendTransactionResponse: { hash } }) };
+};
+
+describe("createEscrow", () => {
+  it("converts amounts, deadlines, terms and review period for the contract", async () => {
+    const create = vi.fn(async (_args: any) => sentTx(5n));
+    const t = client({ create_escrow: create });
+    const out = await t.createEscrow({
+      freelancer: FREELANCER, token: "CTOKEN", arbiter: "GARBITER", terms: "abc", reviewPeriod: 86_400,
+      milestones: [
+        { title: "One", amount: "12.5" },
+        { title: "Two", amount: "100", deadline: new Date(1_900_000_500_999) },
+        { title: "Three", amount: "1", deadline: 1_900_000_000 },
+      ],
+    });
+    const args = create.mock.calls[0][0];
+    expect(args.client).toBe(CLIENT);
+    expect(args.arbiter).toBe("GARBITER");
+    expect(args.review_period).toBe(86_400n);
+    expect(args.terms_hash.toString("hex")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(args.milestones).toEqual([
+      { title: "One", amount: 125_000_000n, deadline: 0n },
+      { title: "Two", amount: 1_000_000_000n, deadline: 1_900_000_500n },
+      { title: "Three", amount: 10_000_000n, deadline: 1_900_000_000n },
+    ]);
+    expect(out.value).toBe(5n);
+    expect(out.txHash).toBe("abc123");
+    expect(out.explorerUrl).toBe("https://stellar.expert/explorer/testnet/tx/abc123");
+  });
+
+  it("defaults to no review period and no arbiter", async () => {
+    const create = vi.fn(async (_args: any) => sentTx(1n));
+    await client({ create_escrow: create }).createEscrow({
+      freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [{ title: "a", amount: "1" }],
+    });
+    expect(create.mock.calls[0][0].review_period).toBe(0n);
+    expect(create.mock.calls[0][0].arbiter).toBeUndefined();
+  });
+});
