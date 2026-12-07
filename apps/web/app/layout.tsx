@@ -37,8 +37,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col font-sans">
         <ToastProvider>
           <WalletProvider>
+            <a
+              href="#main"
+              className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-lg focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:shadow-lg focus:ring-2 focus:ring-emerald-600"
+            >
+              Skip to content
+            </a>
             <Header />
-            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
+            <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none">{children}</main>
             <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
               Trevlora is open source (Apache-2.0). Testnet only, unaudited. Do not use real funds.
             </footer>
