@@ -26,17 +26,24 @@ Options:
 export class UsageError extends Error {}
 
 export async function run(argv: string[], reader: Reader): Promise<string> {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: {
-      json: { type: "boolean" },
-      party: { type: "string" },
-      limit: { type: "string" },
-      contract: { type: "string" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
+  let parsed;
+  try {
+    parsed = parseArgs({
+      args: argv,
+      allowPositionals: true,
+      options: {
+        json: { type: "boolean" },
+        party: { type: "string" },
+        limit: { type: "string" },
+        contract: { type: "string" },
+        help: { type: "boolean", short: "h" },
+      },
+    });
+  } catch (e) {
+    // Unknown flags, a missing flag value and the like are the caller's mistake.
+    throw new UsageError(`${e instanceof Error ? e.message : String(e)}. Run trevlora --help.`);
+  }
+  const { values, positionals } = parsed;
   const [command, arg] = positionals;
   if (values.help || !command) return USAGE;
   const out = (data: unknown, text: string) => (values.json ? toJson(data) : text);
