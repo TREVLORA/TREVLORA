@@ -47,3 +47,13 @@ describe("port and contract settings", () => {
     expect(c.contractId).toBe("CCUSTOM");
   });
 });
+
+describe("CORS origins", () => {
+  it("defaults to the local web app", () => {
+    expect(loadConfig({}).allowedOrigins).toEqual(["http://localhost:3000"]);
+  });
+  it("splits a comma-separated list and trims spaces", () => {
+    const c = loadConfig({ ALLOWED_ORIGINS: "https://a.com, https://b.com ,https://c.com" });
+    expect(c.allowedOrigins).toEqual(["https://a.com", "https://b.com", "https://c.com"]);
+  });
+});
