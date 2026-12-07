@@ -5,6 +5,8 @@
 Trevlora holds funds (such as USDC) in a Soroban smart contract and releases them milestone by milestone as work is approved. Neither the client nor the freelancer has to trust the other, and no one, Trevlora included, can take custody of the funds.
 
 > **Status:** MVP, Testnet only. The contract has not been audited. Do not use it with real funds.
+>
+> **Live on Stellar Testnet:** [`CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO`](https://stellar.expert/explorer/testnet/contract/CDCZ6QKWMG3ZFV66EN755WLVRDOJ2SL3I7LTIQNXZGQAKH7KVPHPUWTO)
 
 ## How it works
 
@@ -40,6 +42,7 @@ See [docs/smart-contracts.md](docs/smart-contracts.md) for the full state machin
 
 ```
 contracts/escrow/      Soroban escrow contract (Rust) + tests
+apps/web/              Next.js web app: dashboard, create escrow, workspace, disputes, verification
 packages/sdk/          @trevlora/sdk, the TypeScript SDK (typed bindings generated from the contract)
 examples/basic-escrow/ End-to-end Testnet script
 scripts/               Build, binding generation, Testnet deployment
@@ -60,7 +63,11 @@ pnpm install
 pnpm --filter @trevlora/sdk build
 pnpm --filter @trevlora/sdk test
 
-# Deploy to Testnet and run the full escrow lifecycle
+# Web app (uses the live Testnet contract by default)
+pnpm --filter @trevlora/sdk build
+pnpm --filter @trevlora/web dev        # http://localhost:3000
+
+# Deploy your own contract and run the full escrow lifecycle
 ./scripts/deploy-testnet.sh
 source .env.testnet
 TREVLORA_CONTRACT_ID=$TREVLORA_CONTRACT_ID pnpm --filter @trevlora/example-basic-escrow start
@@ -98,8 +105,10 @@ See [docs/integration-guide.md](docs/integration-guide.md).
 - [x] Escrow contract: create, fund, submit, approve/reject, refund, dispute, resolve, cancel
 - [x] Authorization and accounting tests, including randomized invariant tests
 - [x] TypeScript SDK with generated bindings
-- [ ] Web app: dashboard, create escrow, project workspace, wallet connect, dispute center, public verification
-- [ ] Event indexer and transaction history API
+- [x] Web app: dashboard, create escrow, project workspace, wallet connect (Stellar Wallets Kit), disputes, public verification, on-chain history
+- [x] Live Testnet deployment with an end-to-end example
+- [ ] Off-chain storage for agreement text and delivery links (only hashes are on-chain today)
+- [ ] Event indexer and history API (RPC keeps about 7 days of events)
 - [ ] Reusable React components
 - [ ] Review-period auto-approval, multi-party approvals
 - [ ] Independent security review before any mainnet deployment

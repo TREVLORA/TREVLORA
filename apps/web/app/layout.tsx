@@ -1,0 +1,33 @@
+import type { Metadata } from "next";
+import { Geist, Geist_Mono } from "next/font/google";
+import { Header } from "@/components/header";
+import { ToastProvider } from "@/components/toast";
+import { WalletProvider } from "@/lib/wallet";
+import "./globals.css";
+
+const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
+const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+
+export const metadata: Metadata = {
+  title: "Trevlora: milestone escrow on Stellar",
+  description:
+    "Open-source, non-custodial escrow. Lock funds in a Soroban smart contract and release them milestone by milestone.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+      <body className="flex min-h-full flex-col font-sans">
+        <ToastProvider>
+          <WalletProvider>
+            <Header />
+            <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-8">{children}</main>
+            <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+              Trevlora is open source (Apache-2.0). Testnet only, unaudited. Do not use real funds.
+            </footer>
+          </WalletProvider>
+        </ToastProvider>
+      </body>
+    </html>
+  );
+}

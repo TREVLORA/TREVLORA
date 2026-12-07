@@ -1,0 +1,469 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import Link from "next/link";
+import { sha256, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { useWallet } from "@/lib/wallet";
+import { CONTRACT_ID, NETWORK, termsKey, tokenSymbol } from "@/lib/config";
+import { deadlinePassed, percent, roleOf, type Role } from "@/lib/escrow-logic";
+import { useAction } from "@/lib/use-action";
+import { Address } from "@/components/address";
+import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
+import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
+import { errorText } from "@/components/toast";
+
+export function EscrowWorkspace() {
+  const { id } = useParams<{ id: string }>();
+  const { address, trevlora } = useWallet();
+  const [escrow, setEscrow] = useState<EscrowView | null>(null);
+  const [events, setEvents] = useState<EscrowEvent[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const validId = /^\d+$/.test(id) && BigInt(id) > 0n;
+
+  const [version, setVersion] = useState(0);
+  const reload = useCallback(() => setVersion((v) => v + 1), []);
+
+  useEffect(() => {
+    if (!validId) return;
+    let cancelled = false;
+    trevlora
+      .getEscrow(BigInt(id))
+      .then((e) => {
+        if (cancelled) return;
+        setEscrow(e);
+        setError(null);
+        return trevlora.getEvents(e.id, e.createdAt).then(
+          (ev) => !cancelled && setEvents(ev),
+          () => !cancelled && setEvents([]),
+        );
+      })
+      .catch((e) => !cancelled && setError(errorText(e)));
+    return () => {
+      cancelled = true;
+    };
+  }, [trevlora, id, validId, version]);
+
+  const { run, pending } = useAction(reload);
+
+  if (!validId || error) {
+    return (
+      <Card className="mx-auto max-w-lg py-10 text-center">
+        <h1 className="text-lg font-semibold">Escrow not found</h1>
+        <p className="mt-1 text-sm text-slate-600">{error ?? "That isn't a valid escrow number."}</p>
+        <ButtonLink href="/verify" variant="secondary" className="mt-4">
+          Look up another escrow
+        </ButtonLink>
+      </Card>
+    );
+  }
+  if (!escrow) {
+    return (
+      <div className="flex items-center gap-2 text-sm text-slate-500">
+        <Spinner /> Loading escrow #{id} from Stellar…
+      </div>
+    );
+  }
+
+  const role = roleOf(escrow, address);
+  const symbol = tokenSymbol(escrow.token);
+  const eid = escrow.id;
+  const isParty = role === "client" || role === "freelancer";
+  const canCancel =
+    (escrow.status === "Created" && isParty) ||
+    (escrow.status === "Funded" && role === "freelancer" && !escrow.milestones.some((m) => m.status === "Disputed"));
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
+            ← Dashboard
+          </Link>
+          <h1 className="mt-1 flex items-center gap-3 text-2xl font-semibold tracking-tight">
+            Escrow #{eid.toString()} <EscrowStatusBadge status={escrow.status} />
+          </h1>
+          <p className="text-sm text-slate-600">
+            Created {escrow.createdAt.toLocaleString()} ·{" "}
+            {role === "viewer" ? "You are viewing this escrow publicly" : `You are the ${role}`}
+          </p>
+        </div>
+        <a
+          href={`${NETWORK.explorerUrl}/contract/${CONTRACT_ID}`}
+          target="_blank"
+          rel="noreferrer"
+          className="text-sm text-emerald-700 hover:underline"
+        >
+          View contract on Stellar Expert ↗
+        </a>
+      </div>
+
+      {escrow.status === "Created" && (
+        <Card className="flex flex-wrap items-center justify-between gap-4 border-sky-200 bg-sky-50">
+          <div>
+            <p className="font-medium text-sky-950">Waiting for the client to fund this escrow</p>
+            <p className="text-sm text-sky-900">
+              {role === "client"
+                ? `Deposit ${escrow.totalAmount} ${symbol} to lock the payment. The freelancer can start once it's funded.`
+                : "The freelancer shouldn't start work until the escrow is funded."}
+            </p>
+          </div>
+          {role === "client" && (
+            <Button loading={pending === "fund"} onClick={() => run("fund", "Escrow funded. Payment is locked.", () => trevlora.fundEscrow(eid))}>
+              Fund {escrow.totalAmount} {symbol}
+            </Button>
+          )}
+        </Card>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="min-w-0 space-y-6">
+          <Card>
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <Amount label="Total" value={escrow.totalAmount} symbol={symbol} />
+              <Amount label="Paid to freelancer" value={escrow.releasedAmount} symbol={symbol} />
+              <Amount label="Refunded to client" value={escrow.refundedAmount} symbol={symbol} />
+              <Amount label="Locked in contract" value={escrow.remainingAmount} symbol={symbol} />
+            </div>
+            <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-slate-100">
+              <div className="bg-emerald-500" style={{ width: `${percent(escrow.releasedAmount, escrow.totalAmount)}%` }} />
+              <div className="bg-violet-400" style={{ width: `${percent(escrow.refundedAmount, escrow.totalAmount)}%` }} />
+              <div className="bg-sky-300" style={{ width: `${percent(escrow.remainingAmount, escrow.totalAmount)}%` }} />
+            </div>
+          </Card>
+
+          <section className="space-y-3">
+            <h2 className="font-medium">Milestones</h2>
+            {escrow.milestones.map((m) => (
+              <MilestoneRow key={m.index} escrow={escrow} m={m} role={role} symbol={symbol} run={run} pending={pending} />
+            ))}
+          </section>
+
+          <History events={events} symbol={symbol} format={(n) => trevlora.format(n)} />
+        </div>
+
+        <aside className="min-w-0 space-y-6">
+          <Card className="space-y-3">
+            <h2 className="font-medium">Parties</h2>
+            <Party label="Client" value={escrow.client} />
+            <Party label="Freelancer" value={escrow.freelancer} />
+            {escrow.arbiter ? <Party label="Arbiter" value={escrow.arbiter} /> : <p className="text-sm text-slate-500">No arbiter</p>}
+            <div className="border-t border-slate-100 pt-3">
+              <p className="text-xs text-slate-500">Token</p>
+              <p className="text-sm">
+                {symbol} <Address value={escrow.token} />
+              </p>
+            </div>
+          </Card>
+
+          <VerifyBox escrow={escrow} />
+
+          {canCancel && (
+            <Card className="space-y-2">
+              <h2 className="font-medium">{escrow.status === "Created" ? "Cancel agreement" : "Withdraw from this job"}</h2>
+              <p className="text-sm text-slate-600">
+                {escrow.status === "Created"
+                  ? "Nothing has been deposited yet, so cancelling just closes the agreement."
+                  : "Every milestone not yet paid goes back to the client. This can't be undone."}
+              </p>
+              <Button
+                variant="danger"
+                loading={pending === "cancel"}
+                onClick={() => {
+                  if (confirm("Cancel this escrow? This can't be undone."))
+                    run("cancel", "Escrow cancelled.", () => trevlora.cancelEscrow(eid));
+                }}
+              >
+                {escrow.status === "Created" ? "Cancel escrow" : "Withdraw and refund client"}
+              </Button>
+            </Card>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+type Run = ReturnType<typeof useAction>["run"];
+
+function MilestoneRow({
+  escrow,
+  m,
+  role,
+  symbol,
+  run,
+  pending,
+}: {
+  escrow: EscrowView;
+  m: MilestoneView;
+  role: Role;
+  symbol: string;
+  run: Run;
+  pending: string | null;
+}) {
+  const { trevlora } = useWallet();
+  const [delivery, setDelivery] = useState("");
+  const [split, setSplit] = useState("");
+  const funded = escrow.status === "Funded";
+  const key = (a: string) => `${a}-${m.index}`;
+  const id = escrow.id;
+  const open = m.status === "Pending" || m.status === "Submitted";
+  const isParty = role === "client" || role === "freelancer";
+  const refundable = role === "client" && m.status === "Pending" && !m.submission && deadlinePassed(m);
+
+  return (
+    <Card className="space-y-3 p-4">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <p className="font-medium">
+            <span className="text-slate-400">{m.index + 1}.</span> {m.title}
+          </p>
+          <p className="text-xs text-slate-500">
+            {m.deadline ? `Due ${m.deadline.toLocaleDateString()}${deadlinePassed(m) ? " (passed)" : ""}` : "No deadline"}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="font-semibold tabular-nums">
+            {m.amount} <span className="text-xs font-medium text-slate-500">{symbol}</span>
+          </span>
+          <MilestoneStatusBadge status={m.status} />
+        </div>
+      </div>
+
+      {m.submission && (
+        <p className="text-xs text-slate-500">
+          Delivery fingerprint: <span className="break-all font-mono">{m.submission}</span>
+        </p>
+      )}
+      {m.status === "Disputed" && m.disputedBy && (
+        <p className="rounded-md bg-rose-50 px-2.5 py-1.5 text-xs text-rose-900">
+          Disputed by the {m.disputedBy === escrow.client ? "client" : "freelancer"}. Payment is frozen until it&apos;s settled
+          {escrow.arbiter ? " by a concession or the arbiter." : " by one side conceding."}
+        </p>
+      )}
+
+      {funded && (
+        <div className="flex flex-wrap items-end gap-2">
+          {role === "freelancer" && open && (
+            <form
+              className="flex w-full flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (delivery.trim())
+                  run(key("submit"), "Delivery submitted for review.", () => trevlora.submitMilestone(id, m.index, delivery.trim())).then(
+                    () => setDelivery(""),
+                  );
+              }}
+            >
+              <div className="min-w-60 flex-1">
+                <Field
+                  label={m.status === "Submitted" ? "Replace delivery" : "Deliver this milestone"}
+                  hint="Link to the work. Only its fingerprint goes on-chain, so send the link to the client too."
+                >
+                  <Input value={delivery} onChange={(e) => setDelivery(e.target.value)} placeholder="https://…" />
+                </Field>
+              </div>
+              <Button type="submit" disabled={!delivery.trim()} loading={pending === key("submit")} className="mb-5">
+                Submit delivery
+              </Button>
+            </form>
+          )}
+
+          {role === "client" && m.status === "Submitted" && (
+            <>
+              <Button
+                loading={pending === key("approve")}
+                onClick={() => run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index))}
+              >
+                Approve and pay {m.amount} {symbol}
+              </Button>
+              <Button
+                variant="secondary"
+                loading={pending === key("reject")}
+                onClick={() => run(key("reject"), "Sent back for changes.", () => trevlora.rejectSubmission(id, m.index))}
+              >
+                Request changes
+              </Button>
+            </>
+          )}
+
+          {refundable && (
+            <Button
+              variant="secondary"
+              loading={pending === key("refund")}
+              onClick={() => run(key("refund"), `${m.amount} ${symbol} refunded to you.`, () => trevlora.claimRefund(id, m.index))}
+            >
+              Reclaim (deadline passed, nothing delivered)
+            </Button>
+          )}
+
+          {isParty && open && (
+            <Button
+              variant="danger"
+              loading={pending === key("dispute")}
+              onClick={() => {
+                if (confirm("Raise a dispute? This milestone's payment will be frozen until it's settled."))
+                  run(key("dispute"), "Dispute raised. The milestone is frozen.", () => trevlora.raiseDispute(id, m.index));
+              }}
+            >
+              Raise dispute
+            </Button>
+          )}
+
+          {m.status === "Disputed" && role === "client" && (
+            <Button
+              loading={pending === key("resolve")}
+              onClick={() => run(key("resolve"), "Dispute settled. Freelancer paid in full.", () => trevlora.resolveDispute(id, m.index, m.amount))}
+            >
+              Concede: pay freelancer {m.amount} {symbol}
+            </Button>
+          )}
+          {m.status === "Disputed" && role === "freelancer" && (
+            <Button
+              variant="secondary"
+              loading={pending === key("resolve")}
+              onClick={() => run(key("resolve"), "Dispute settled. Client refunded.", () => trevlora.resolveDispute(id, m.index, "0"))}
+            >
+              Concede: refund client {m.amount} {symbol}
+            </Button>
+          )}
+          {m.status === "Disputed" && role === "arbiter" && (
+            <form
+              className="flex flex-wrap items-end gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, split || "0"));
+              }}
+            >
+              <Field label={`Amount to freelancer (of ${m.amount})`} hint="The rest goes back to the client.">
+                <Input value={split} onChange={(e) => setSplit(e.target.value)} inputMode="decimal" placeholder="0" className="w-40" />
+              </Field>
+              <Button type="submit" loading={pending === key("resolve")} className="mb-5">
+                Resolve dispute
+              </Button>
+            </form>
+          )}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function VerifyBox({ escrow }: { escrow: EscrowView }) {
+  const [text, setText] = useState("");
+  const [result, setResult] = useState<string | null>(null);
+  // Only mounted client-side after the escrow loads, so localStorage is available.
+  const [saved] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : localStorage.getItem(termsKey(escrow.id)),
+  );
+
+  async function check() {
+    const h = (await sha256(text)).toString("hex");
+    if (h === escrow.termsHash) return setResult("✓ Matches the agreed terms.");
+    const m = escrow.milestones.find((x) => x.submission === h);
+    if (m) return setResult(`✓ Matches the delivery for "${m.title}".`);
+    setResult("✗ No match. The text must be exactly the same, including spaces and line breaks.");
+  }
+
+  return (
+    <Card className="space-y-3">
+      <h2 className="font-medium">Verify documents</h2>
+      <p className="text-sm text-slate-600">
+        Paste the agreement text or a delivery link to check it against the fingerprints stored on-chain.
+      </p>
+      {saved && (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-emerald-700">Show terms saved in this browser</summary>
+          <p className="mt-2 whitespace-pre-wrap rounded-md bg-slate-50 p-2 text-slate-700">{saved}</p>
+        </details>
+      )}
+      <Textarea value={text} onChange={(e) => { setText(e.target.value); setResult(null); }} rows={3} placeholder="Paste text or link…" />
+      <Button variant="secondary" onClick={check} disabled={!text}>
+        Check
+      </Button>
+      {result && <p className={`text-sm ${result.startsWith("✓") ? "text-emerald-700" : "text-rose-700"}`}>{result}</p>}
+      <p className="break-all text-xs text-slate-400">Terms fingerprint: {escrow.termsHash}</p>
+    </Card>
+  );
+}
+
+const eventLabel: Record<string, string> = {
+  escrow_created: "Agreement created",
+  escrow_funded: "Escrow funded",
+  milestone_submitted: "Delivery submitted",
+  submission_rejected: "Changes requested",
+  milestone_released: "Payment released",
+  milestone_refunded: "Milestone refunded",
+  dispute_raised: "Dispute raised",
+  dispute_resolved: "Dispute settled",
+  escrow_completed: "Escrow completed",
+  escrow_cancelled: "Escrow cancelled",
+};
+
+function History({ events, symbol, format }: { events: EscrowEvent[] | null; symbol: string; format: (n: bigint) => string }) {
+  return (
+    <Card>
+      <h2 className="font-medium">On-chain history</h2>
+      {events === null ? (
+        <p className="mt-3 flex items-center gap-2 text-sm text-slate-500">
+          <Spinner /> Reading contract events…
+        </p>
+      ) : events.length === 0 ? (
+        <p className="mt-3 text-sm text-slate-500">
+          No recent events. Stellar RPC keeps about 7 days of history. The balances above are always current.
+        </p>
+      ) : (
+        <ol className="mt-3 space-y-3 border-l border-slate-200 pl-4">
+          {events.map((e) => {
+            const d = e.data as { milestone?: number; amount?: bigint; total_amount?: bigint; to_freelancer?: bigint; to_client?: bigint; refunded?: bigint };
+            const amount = d.amount ?? d.total_amount ?? d.refunded;
+            return (
+              <li key={e.id} className="relative">
+                <span className="absolute -left-[21px] top-1.5 size-2.5 rounded-full bg-emerald-500 ring-4 ring-white" />
+                <p className="text-sm">
+                  <span className="font-medium">{eventLabel[e.type] ?? e.type}</span>
+                  {d.milestone !== undefined && <span className="text-slate-500"> · milestone {d.milestone + 1}</span>}
+                  {amount !== undefined && (
+                    <span className="tabular-nums text-slate-700"> · {format(amount)} {symbol}</span>
+                  )}
+                  {d.to_freelancer !== undefined && (
+                    <span className="tabular-nums text-slate-700">
+                      {" "}· {format(d.to_freelancer)} to freelancer, {format(d.to_client!)} to client
+                    </span>
+                  )}
+                </p>
+                <p className="text-xs text-slate-500">
+                  {e.at.toLocaleString()} ·{" "}
+                  <a href={`${NETWORK.explorerUrl}/tx/${e.txHash}`} target="_blank" rel="noreferrer" className="hover:underline">
+                    tx {e.txHash.slice(0, 10)}… ↗
+                  </a>
+                </p>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </Card>
+  );
+}
+
+function Amount({ label, value, symbol }: { label: string; value: string; symbol: string }) {
+  return (
+    <div>
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="text-lg font-semibold tabular-nums">
+        {value} <span className="text-xs font-medium text-slate-500">{symbol}</span>
+      </p>
+    </div>
+  );
+}
+
+function Party({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <p className="text-xs text-slate-500">{label}</p>
+      <Address value={value} />
+    </div>
+  );
+}
