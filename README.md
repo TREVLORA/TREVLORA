@@ -396,7 +396,7 @@ Contributions are welcome, from fixing a typo to extending the contract. Start w
 
 ## 📄 License
 
-Released under the [Apache License 2.0](LICENSE).
+Released under the [Apache License 2.0](LICENSE). Copyright 2026 The Trevlora Authors, see [NOTICE](NOTICE). Contributions are accepted under the same license.
 
 <div align="center">
 <br>
