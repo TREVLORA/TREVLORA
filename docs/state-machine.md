@@ -28,10 +28,9 @@ stateDiagram-v2
     Pending --> Refunded: claim_refund (client, deadline passed, nothing ever submitted)
     Pending --> Refunded: cancel_escrow
     Submitted --> Refunded: cancel_escrow
+    Pending --> Disputed: raise_dispute (client or freelancer)
     Submitted --> Disputed: raise_dispute (client or freelancer)
-    Disputed --> Released: client concedes
-    Disputed --> Refunded: freelancer concedes
-    Disputed --> Resolved: arbiter splits
+    Disputed --> Resolved: resolve_dispute
 ```
 
-`Released`, `Refunded` and `Resolved` are final. A disputed milestone blocks `cancel_escrow` and auto-approval until it is resolved.
+`Released`, `Refunded` and `Resolved` are final. `resolve_dispute` always ends in `Resolved`, whether the client pays in full, the freelancer refunds in full, or the arbiter splits; the `dispute_resolved` event records how much went to each side. A disputed milestone blocks `cancel_escrow` and auto-approval until it is resolved.
