@@ -9,6 +9,7 @@ import { Card, Spinner } from "@/components/ui";
 import { EscrowStatusBadge } from "@/components/status";
 import { shortAddress } from "@/components/address";
 import { Reveal } from "@/components/reveal";
+import { CountUp } from "@/components/count-up";
 
 /** The latest escrows on the contract, read live from Stellar. Public data, no wallet needed. */
 export function RecentEscrows({ limit = 4 }: { limit?: number }) {
@@ -39,7 +40,13 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
             Live on Testnet
           </h2>
           <p className="mt-1 text-sm text-slate-600">
-            {count === null ? "Reading the contract…" : `${count} escrow${count === 1 ? "" : "s"} so far. Open any of them, no wallet needed.`}
+            {count === null ? (
+              "Reading the contract…"
+            ) : (
+              <>
+                <CountUp value={count} /> escrow{count === 1 ? "" : "s"} so far. Open any of them, no wallet needed.
+              </>
+            )}
           </p>
         </div>
         <Link href="/verify" className="text-sm font-medium text-emerald-700 hover:underline">
@@ -56,12 +63,12 @@ export function RecentEscrows({ limit = 4 }: { limit?: number }) {
       ) : escrows.length === 0 ? (
         <Card className="mt-4 text-sm text-slate-600">No escrows yet. Be the first to create one.</Card>
       ) : (
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-4 grid gap-3">
           {escrows.map((e, i) => (
-            <Reveal as="li" key={e.id.toString()} delay={(i % 2) * 120}>
+            <Reveal as="li" key={e.id.toString()} delay={i * 180} threshold={0.4}>
               <Link
                 href={`/escrows/${e.id}`}
-                className="block rounded-xl border border-slate-200 bg-white p-4 transition hover:border-emerald-300 hover:shadow-sm"
+                className="block rounded-xl border border-slate-200 bg-white p-4 transition duration-200 hover:-translate-y-0.5 hover:border-emerald-300 hover:shadow-md"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-medium">Escrow #{e.id.toString()}</span>
