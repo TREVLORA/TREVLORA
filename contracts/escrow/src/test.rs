@@ -1105,10 +1105,10 @@ fn refund_boundary_is_strictly_after_the_deadline() {
     at(&s, 5_001);
     s.escrow.claim_refund(&id, &0);
     assert_eq!(s.token.balance(&s.client), 9_600);
-    assert_assert_invariant_after_refund(&s, id);
+    assert_refunded_100(&s, id);
 }
 
-fn assert_assert_invariant_after_refund(s: &Setup, id: u64) {
+fn assert_refunded_100(s: &Setup, id: u64) {
     assert_invariant(s, id);
     assert_eq!(s.escrow.get_escrow(&id).refunded_amount, 100);
 }
