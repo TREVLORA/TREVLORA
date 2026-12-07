@@ -57,6 +57,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @trevlora/sdk build
       - run: pnpm --filter @trevlora/web lint
+      - run: pnpm --filter @trevlora/web test
       - run: pnpm --filter @trevlora/web typecheck
       - run: pnpm --filter @trevlora/web build
 
