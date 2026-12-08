@@ -166,16 +166,18 @@ The escrow contract is deployed on Stellar Testnet:
 
 [`CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF`](https://stellar.expert/explorer/testnet/contract/CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF)
 
-A complete $500 escrow (three milestones) was run on an earlier Testnet deployment of the contract, before the latest redeploy. Every step is still verifiable on the explorer. The current contract starts empty, and the contract has changed since then, so see the [changelog](CHANGELOG.md) for what is different:
+A complete $500 escrow (three milestones, paid in native XLM) run on this contract by `examples/basic-escrow` as escrow #3, every step verifiable:
 
 | Step | Transaction |
 |---|---|
-| Create escrow | [`6dd4186d…`](https://stellar.expert/explorer/testnet/tx/6dd4186db9175c718be42394bd3746823a489f6c11d94c702cd31a98082379bd) |
-| Fund 500 | [`4df836c1…`](https://stellar.expert/explorer/testnet/tx/4df836c10be5b3470b75242de75befefb583a0c33fce2649e15e2541e7ae96e6) |
-| Submit design | [`c0199f5d…`](https://stellar.expert/explorer/testnet/tx/c0199f5d452faa00ed0cd76a564c2982f55a9ec79c41e42cbdd47cdcb1da468b) |
-| Release 100 | [`c12802ba…`](https://stellar.expert/explorer/testnet/tx/c12802ba433071cd9f754b4a91bd2429382ac5f28dc64a53a73acc2366e31830) |
-| Release 200 | [`db3dbaf3…`](https://stellar.expert/explorer/testnet/tx/db3dbaf3257f6536be1093c0a85da2669f0686335151a13ba87aee6955e5b875) |
-| Release 200 (final) | [`0a6b391d…`](https://stellar.expert/explorer/testnet/tx/0a6b391d91140cc1f3cc1b245717cb6530f65b07c5356d4ff0bc7571675a7c14) |
+| Create escrow | [`e2532d2f…`](https://stellar.expert/explorer/testnet/tx/e2532d2f5202b81fae6887e43c2ebbf5be6d3f1c00fa2ed2bd159bde9ec3082a) |
+| Fund 500 | [`32d2e7ad…`](https://stellar.expert/explorer/testnet/tx/32d2e7add948a3bf6e5a78651d8f277e9172bbfc7d8bae3fa61bc79091530b98) |
+| Submit design | [`c8661301…`](https://stellar.expert/explorer/testnet/tx/c866130145164de3f4e32758eb4a555f8346009bcaaeab1851ba76c9b20ba0a7) |
+| Release 100 | [`979d156c…`](https://stellar.expert/explorer/testnet/tx/979d156cb31949bc3fefaedd343753c507595124f1f7ed66bcb6c442bddfc92a) |
+| Release 200 | [`eb1bc98b…`](https://stellar.expert/explorer/testnet/tx/eb1bc98bc936dccbd2a734fc2298ac33bfda29feab880a9218a910b6b4379cee) |
+| Release 200 (final) | [`ca240f1a…`](https://stellar.expert/explorer/testnet/tx/ca240f1a4a08a1585a1a77eecc77588f2016e316255f00c723ff519b6016a6b6) |
+
+The run ended with status `Completed`, 500 released and nothing left in the contract.
 
 ## 🚀 Quick start
 
