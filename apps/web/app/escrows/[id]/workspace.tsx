@@ -7,7 +7,7 @@ import { canClaimAutoApproval, sha256, TrevloraApiError, type EscrowDocuments, t
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, timeUntil, unreadEvidence, type Role } from "@/lib/escrow-logic";
+import { claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -20,7 +20,7 @@ export function EscrowWorkspace() {
   const { address, trevlora, docs: docsClient } = useWallet();
   const [escrow, setEscrow] = useState<EscrowView | null>(null);
   const [documents, setDocuments] = useState<EscrowDocuments | null>(null);
-  const [docsState, setDocsState] = useState<"idle" | "needs-signin" | "loading" | "error">("idle");
+  const [docsState, setDocsState] = useState<DocsState>("idle");
   const [docsError, setDocsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EscrowEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -172,6 +172,8 @@ export function EscrowWorkspace() {
             </div>
             <FundsBar escrow={escrow} showRemaining symbol={symbol} className="mt-4" />
           </Card>
+
+          {isMember && <SignInBanner state={docsState} hasDocuments={!!documents} onSignIn={loadDocuments} />}
 
           {isMember && (
             <TermsCard
@@ -616,7 +618,7 @@ function TermsCard({
   escrow: EscrowView;
   role: Role;
   documents: EscrowDocuments | null;
-  state: "idle" | "needs-signin" | "loading" | "error";
+  state: DocsState;
   error: string | null;
   onLoad: () => void;
 }) {
@@ -645,16 +647,7 @@ function TermsCard({
   return (
     <Card className="space-y-2">
       <h2 className="font-medium">Agreement terms</h2>
-      {state === "needs-signin" && (
-        <>
-          <p className="text-sm text-slate-600">
-            The full text is private to the parties. Sign in with your wallet to read it. This is a free signature, not a payment.
-          </p>
-          <Button variant="secondary" onClick={onLoad}>
-            Sign in to view
-          </Button>
-        </>
-      )}
+      {state === "needs-signin" && <p className="text-sm text-slate-500">Sign in above to read the terms.</p>}
       {state === "loading" && (
         <p className="flex items-center gap-2 text-sm text-slate-500">
           <Spinner /> Loading…
@@ -687,6 +680,29 @@ function TermsCard({
             </p>
           )}
         </>
+      )}
+    </Card>
+  );
+}
+
+/** The one place to sign in to the document service. Terms and deliveries below point here. */
+function SignInBanner({ state, hasDocuments, onSignIn }: { state: DocsState; hasDocuments: boolean; onSignIn: () => void }) {
+  const mode = signInBanner(state, hasDocuments);
+  if (!mode) return null;
+  return (
+    <Card className="flex flex-wrap items-center justify-between gap-3 border-emerald-200 bg-emerald-50">
+      <div className="min-w-0 flex-1 basis-60">
+        <h2 className="font-medium text-slate-900">Sign in to read the private documents</h2>
+        <p className="mt-0.5 text-sm text-slate-600">
+          The agreement terms and deliveries are only visible to the people in this escrow. Signing in is a free signature, not a payment.
+        </p>
+      </div>
+      {mode === "signin" ? (
+        <Button onClick={onSignIn}>Sign in to view documents</Button>
+      ) : (
+        <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
+          <Spinner /> Signing in…
+        </p>
       )}
     </Card>
   );
@@ -749,7 +765,7 @@ function Deliveries({
         </div>
       ) : (
         <p className="text-xs text-slate-500">
-          {member ? "Sign in to view the delivery." : "Private to the parties."}
+          {member ? "Sign in above to view the delivery." : "Private to the parties."}
         </p>
       )}
       <p className="break-all text-xs text-slate-400">
