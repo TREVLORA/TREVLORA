@@ -30,7 +30,7 @@ export function Address({ value, link = true }: { value: string; link?: boolean 
           setCopied(true);
           setTimeout(() => setCopied(false), 1200);
         }}
-        className="font-sans text-xs text-slate-400 hover:text-slate-700"
+        className="-my-3 px-2 py-3 font-sans text-xs text-slate-400 hover:text-slate-700"
         aria-label="Copy address"
       >
         {copied ? "copied" : "copy"}

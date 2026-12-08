@@ -161,7 +161,7 @@ function Dashboard({ address }: { address: string }) {
             key={f}
             onClick={() => setFilter(f)}
             className={cx(
-              "-mb-px border-b-2 px-3 py-2 text-sm",
+              "-mb-px flex min-h-11 items-center border-b-2 px-3 text-sm sm:min-h-0 sm:py-2",
               filter === f ? "border-emerald-600 font-medium text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800",
             )}
           >

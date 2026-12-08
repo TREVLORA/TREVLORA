@@ -202,9 +202,9 @@ function NewEscrowForm({ address }: { address: string }) {
         </div>
       </Card>
 
-      <div className="flex items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {touched && !valid && <p className="text-sm text-rose-600">Fix the highlighted fields.</p>}
-        <Button type="submit" loading={pending === "create"} className="px-5">
+        <Button type="submit" loading={pending === "create"} className="w-full px-5 sm:w-auto">
           Create escrow
         </Button>
       </div>
