@@ -7,7 +7,7 @@ import { canClaimAutoApproval, sha256, TrevloraApiError, type EscrowDocuments, t
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { claimableAt, deadlinePassed, reviewPeriodLabel, roleOf, timeUntil, type Role } from "@/lib/escrow-logic";
+import { claimableAt, deadlinePassed, halfOf, reviewPeriodLabel, roleOf, settlement, timeUntil, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -275,6 +275,7 @@ function MilestoneRow({
   const toast = useToast();
   const [delivery, setDelivery] = useState("");
   const [split, setSplit] = useState("");
+  const outcome = settlement(m.amount, split);
   const funded = escrow.status === "Funded";
   const key = (a: string) => `${a}-${m.index}`;
   const id = escrow.id;
@@ -442,16 +443,31 @@ function MilestoneRow({
           )}
           {m.status === "Disputed" && role === "arbiter" && (
             <form
-              className="flex flex-wrap items-end gap-2"
+              className="w-full space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, split || "0"));
+                if (outcome.ok) run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, outcome.toFreelancer));
               }}
             >
-              <Field label={`Amount to freelancer (of ${m.amount})`} hint="The rest goes back to the client.">
-                <Input value={split} onChange={(e) => setSplit(e.target.value)} inputMode="decimal" placeholder="0" className="w-40" />
+              <p className="text-sm font-medium text-slate-800">Decide how {m.amount} {symbol} is split</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="secondary" onClick={() => setSplit(m.amount)}>Pay freelancer all</Button>
+                <Button type="button" variant="secondary" onClick={() => setSplit(halfOf(m.amount))}>Split in half</Button>
+                <Button type="button" variant="secondary" onClick={() => setSplit("0")}>Refund client all</Button>
+              </div>
+              <Field label={`Amount to freelancer (of ${m.amount})`}>
+                <Input value={split} onChange={(e) => setSplit(e.target.value)} inputMode="decimal" placeholder="0" className="sm:w-40" />
               </Field>
-              <Button type="submit" loading={pending === key("resolve")} className="mb-5">
+              <p className={outcome.ok ? "rounded-lg bg-slate-50 p-3 text-sm text-slate-800" : "text-sm text-slate-500"} aria-live="polite">
+                {outcome.ok ? (
+                  <>
+                    Freelancer gets <strong>{outcome.toFreelancer} {symbol}</strong>. Client gets <strong>{outcome.toClient} {symbol}</strong>. This is final.
+                  </>
+                ) : (
+                  outcome.reason
+                )}
+              </p>
+              <Button type="submit" disabled={!outcome.ok} loading={pending === key("resolve")}>
                 Resolve dispute
               </Button>
             </form>
