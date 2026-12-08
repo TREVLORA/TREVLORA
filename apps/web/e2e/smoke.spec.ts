@@ -129,4 +129,19 @@ test.describe("on a phone", () => {
     await page.goto("/verify");
     await expect(page.locator("nav[aria-label='Main'] a[aria-current='page']:visible")).toHaveText("Verify");
   });
+
+  test("a connected wallet's address stays on one line and the header fits", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+    await installFakeWallet(context, newAccount());
+    const page = await context.newPage();
+    await page.goto("/");
+    const address = page.locator(".tv-wallet-address");
+    await expect(address).toBeVisible();
+    const box = await address.boundingBox();
+    expect(box!.height).toBeLessThan(30); // one line of 14px text, not two
+    const widths = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+    expect(widths[0]).toBeLessThanOrEqual(widths[1]);
+    await context.close();
+  });
 });
+
