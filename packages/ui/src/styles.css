@@ -40,6 +40,10 @@
   color: var(--tv-accent-text);
 }
 .tv-button[data-variant="ghost"] { background: transparent; color: inherit; border-color: var(--tv-border); }
+/* Fingers need about 44px. Mouse users keep the compact size. */
+@media (pointer: coarse) {
+  .tv-button { min-height: 2.75rem; }
+}
 .tv-button:disabled { opacity: 0.6; cursor: not-allowed; }
 .tv-button:focus-visible { outline: 2px solid var(--tv-accent); outline-offset: 2px; }
 

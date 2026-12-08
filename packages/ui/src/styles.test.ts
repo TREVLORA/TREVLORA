@@ -13,6 +13,9 @@ describe("styles.css", () => {
       expect(css, tone).toContain(`[data-theme="dark"] .tv-badge[data-tone="${tone}"]`);
     }
   });
+  it("makes buttons touch-sized on coarse pointers", () => {
+    expect(css).toMatch(/@media \(pointer: coarse\)\s*{\s*\.tv-button\s*{\s*min-height: 2\.75rem/);
+  });
   it("darkens the funds bar track", () => {
     expect(css).toContain('[data-theme="dark"] .tv-funds');
   });
