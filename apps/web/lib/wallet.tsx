@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Trevlora, TrevloraDocs } from "@trevlora/sdk";
 import { API_URL, CONTRACT_ID, NETWORK } from "./config";
+import { setTxPhase } from "./tx-status";
 
 type Kit = typeof import("@creit.tech/stellar-wallets-kit").StellarWalletsKit;
 
@@ -84,10 +85,14 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         signTransaction: address
           ? async (xdr) => {
               const kit = await loadKit();
-              return kit.signTransaction(xdr, {
+              setTxPhase("signing");
+              const signed = await kit.signTransaction(xdr, {
                 networkPassphrase: NETWORK.networkPassphrase,
                 address,
               });
+              // Signed: from here the network is the one we are waiting for.
+              setTxPhase("confirming");
+              return signed;
             }
           : undefined,
       }),
@@ -103,7 +108,13 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
             storage: sessionStorage,
             signTransaction: async (xdr, opts) => {
               const kit = await loadKit();
-              return kit.signTransaction(xdr, { networkPassphrase: NETWORK.networkPassphrase, address, ...opts });
+              // Signing in to the document service is also a wallet prompt, with nothing to confirm after it.
+              setTxPhase("signing");
+              try {
+                return await kit.signTransaction(xdr, { networkPassphrase: NETWORK.networkPassphrase, address, ...opts });
+              } finally {
+                setTxPhase("idle");
+              }
             },
           })
         : null,

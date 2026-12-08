@@ -1,7 +1,9 @@
 "use client";
 
 import { createContext, useCallback, useContext, useState } from "react";
-import { TrevloraError } from "@trevlora/sdk";
+import { TxStatus } from "./tx-status";
+
+export { errorText } from "@/lib/errors";
 
 interface Toast {
   id: number;
@@ -23,7 +25,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={push}>
       {children}
-      <div aria-live="polite" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-full max-w-sm flex-col gap-2">
+      <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex flex-col gap-2 sm:left-auto sm:w-full sm:max-w-sm">
         {toasts.map((t) => (
           <div
             key={t.id}
@@ -39,6 +41,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             )}
           </div>
         ))}
+        <TxStatus />
       </div>
     </ToastContext.Provider>
   );
@@ -48,13 +51,4 @@ export function useToast() {
   const ctx = useContext(ToastContext);
   if (!ctx) throw new Error("useToast must be used inside <ToastProvider>");
   return ctx;
-}
-
-export function errorText(e: unknown): string {
-  if (e instanceof TrevloraError) return e.message;
-  if (e instanceof Error) {
-    if (/reject|declin|cancel/i.test(e.message)) return "Request cancelled in your wallet.";
-    return e.message.length > 200 ? `${e.message.slice(0, 200)}…` : e.message;
-  }
-  return "Something went wrong.";
 }

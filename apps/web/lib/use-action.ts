@@ -2,7 +2,10 @@
 
 import { useCallback, useState } from "react";
 import type { TxResult } from "@trevlora/sdk";
-import { errorText, useToast } from "@/components/toast";
+import { useToast } from "@/components/toast";
+import { NETWORK } from "./config";
+import { explainError } from "./errors";
+import { setTxPhase } from "./tx-status";
 
 /**
  * Run an on-chain action with a pending flag and success/error toasts.
@@ -16,15 +19,17 @@ export function useAction(onDone?: () => void) {
   const run = useCallback(
     async <T,>(key: string, successMessage: string, fn: () => Promise<TxResult<T>>): Promise<{ value: T } | undefined> => {
       setPending(key);
+      setTxPhase("preparing");
       try {
         const res = await fn();
         toast({ kind: "success", message: successMessage, href: res.explorerUrl });
         onDone?.();
         return { value: res.value };
       } catch (e) {
-        toast({ kind: "error", message: errorText(e) });
+        toast({ kind: "error", message: await explainError(e, NETWORK.rpcUrl) });
         return undefined;
       } finally {
+        setTxPhase("idle");
         setPending(null);
       }
     },
