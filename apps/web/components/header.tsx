@@ -17,20 +17,23 @@ const nav = [
 ];
 
 /** Reads the URL, so it sits in its own Suspense boundary (required by cacheComponents). */
-function NavLinks() {
+function NavLinks({ mobile }: { mobile?: boolean }) {
   const pathname = usePathname();
-  return <NavList active={pathname} />;
+  return <NavList active={pathname} mobile={mobile} />;
 }
 
-function NavList({ active }: { active?: string }) {
+function NavList({ active, mobile }: { active?: string; mobile?: boolean }) {
   return (
     <>
       {nav.map((n) => (
         <Link
           key={n.href}
           href={n.href}
+          aria-current={active === n.href ? "page" : undefined}
           className={cx(
-            "rounded-md px-3 py-1.5 text-sm",
+            "rounded-md text-sm",
+            // On a phone the links are 44px tall so they are easy to hit.
+            mobile ? "flex min-h-11 items-center px-3" : "px-3 py-1.5",
             active === n.href ? "bg-slate-100 font-medium text-slate-900" : "text-slate-600 hover:text-slate-900",
           )}
         >
@@ -48,11 +51,11 @@ export function Header() {
   return (
     <header className="border-b border-slate-200 bg-white">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4">
-        <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight text-slate-900">
+        <Link href="/" className="flex min-h-11 items-center gap-2 font-semibold tracking-tight text-slate-900">
           <Logo size={32} />
           Trevlora
         </Link>
-        <nav className="hidden gap-1 sm:flex">
+        <nav aria-label="Main" className="hidden gap-1 sm:flex">
           <Suspense fallback={<NavList />}>
             <NavLinks />
           </Suspense>
@@ -68,12 +71,10 @@ export function Header() {
           />
         </div>
       </div>
-      <nav className="flex gap-1 border-t border-slate-100 px-4 py-2 sm:hidden">
-        {nav.map((n) => (
-          <Link key={n.href} href={n.href} className="rounded-md px-2.5 py-1 text-sm text-slate-600">
-            {n.label}
-          </Link>
-        ))}
+      <nav aria-label="Main" className="flex gap-1 border-t border-slate-100 px-2 py-1 sm:hidden">
+        <Suspense fallback={<NavList mobile />}>
+          <NavLinks mobile />
+        </Suspense>
       </nav>
     </header>
   );
