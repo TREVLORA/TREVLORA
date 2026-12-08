@@ -355,3 +355,13 @@ describe("waitForTransaction", () => {
     expect(await t.waitForTransaction("h", { timeoutSeconds: 0.05, pollMs: 5 })).toEqual({ status: "NOT_FOUND", txHash: "h" });
   });
 });
+
+describe("canReceive", () => {
+  it("reports checked: false instead of throwing when the network can't be reached", async () => {
+    const t = client({});
+    (t as any).rpc = { getLedgerEntries: async () => { throw new Error("fetch failed"); } };
+    const xlm = (await import("@stellar/stellar-sdk")).Asset.native().contractId((await import("./networks.js")).TESTNET.networkPassphrase);
+    const account = (await import("@stellar/stellar-sdk")).Keypair.random().publicKey();
+    expect(await t.canReceive(account, xlm)).toEqual({ canReceive: true, checked: false });
+  });
+});

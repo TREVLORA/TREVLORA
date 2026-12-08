@@ -36,3 +36,4 @@ export {
   type Milestone,
   type MilestoneInput,
 } from "./generated.js";
+export { RECIPIENT_MESSAGES, type RecipientCheck, type RecipientProblem } from "./recipient.js";

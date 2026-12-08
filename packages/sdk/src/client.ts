@@ -11,6 +11,7 @@ import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
+import { checkRecipient, type RecipientCheck } from "./recipient.js";
 import { rpc, scValToNative } from "@stellar/stellar-sdk";
 import { AssembledTransaction, SentTransaction } from "@stellar/stellar-sdk/contract";
 import { ERROR_MESSAGES, TrevloraError, type TrevloraErrorCode } from "./errors.js";
@@ -301,6 +302,19 @@ export class Trevlora {
   /** Convert raw base units (e.g. from event data) to a decimal string. */
   format(units: bigint): string {
     return fromBaseUnits(units, this.decimals);
+  }
+
+  /**
+   * Whether `account` can be paid in `token`. A payout fails if the account doesn't exist or, for
+   * USDC, has no authorised trustline, which would leave the money locked until it is fixed. Never
+   * throws for an unreachable network: it reports `checked: false` instead.
+   */
+  async canReceive(account: string, token: string): Promise<RecipientCheck> {
+    try {
+      return await checkRecipient(this.rpc, this.network, account, token);
+    } catch {
+      return { canReceive: true, checked: false };
+    }
   }
 
   async isTokenAllowed(token: string): Promise<boolean> {
