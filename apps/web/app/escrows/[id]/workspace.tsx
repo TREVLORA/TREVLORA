@@ -7,7 +7,7 @@ import { canClaimAutoApproval, sha256, TrevloraApiError, type EscrowDocuments, t
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { claimableAt, deadlinePassed, halfOf, reviewPeriodLabel, roleOf, settlement, timeUntil, type Role } from "@/lib/escrow-logic";
+import { claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, timeUntil, unreadEvidence, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -378,7 +378,12 @@ function MilestoneRow({
             <>
               <Button
                 loading={pending === key("approve")}
-                onClick={() => run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!))}
+                onClick={() => {
+                  // Paying can't be undone, so check before releasing money for work that hasn't been read.
+                  const unread = unreadEvidence(m, documents, false);
+                  if (unread.length && !confirm(`You haven't opened ${listItems(unread)} yet. Approving releases ${m.amount} ${symbol} to the freelancer and can't be undone. Pay anyway?`)) return;
+                  run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!));
+                }}
               >
                 Approve and pay {m.amount} {symbol}
               </Button>
@@ -446,7 +451,10 @@ function MilestoneRow({
               className="w-full space-y-3"
               onSubmit={(e) => {
                 e.preventDefault();
-                if (outcome.ok) run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, outcome.toFreelancer));
+                if (!outcome.ok) return;
+                const unread = unreadEvidence(m, documents, true);
+                if (unread.length && !confirm(`You haven't read ${listItems(unread)} yet. Resolving is final and moves the money as shown. Continue?`)) return;
+                run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, outcome.toFreelancer));
               }}
             >
               <p className="text-sm font-medium text-slate-800">Decide how {m.amount} {symbol} is split</p>
