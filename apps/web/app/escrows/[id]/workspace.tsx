@@ -7,7 +7,7 @@ import { canClaimAutoApproval, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, utf
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
+import { changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -89,7 +89,7 @@ export function EscrowWorkspace() {
     }
   }, [escrow, docsClient]);
 
-  const { run, pending } = useAction(reload);
+  const { run, pending } = useAction(reload, reload);
 
   if (!validId || error) {
     return (
@@ -198,6 +198,7 @@ export function EscrowWorkspace() {
                 run={run}
                 pending={pending}
                 documents={documents}
+                events={events}
                 onDocsChanged={loadDocuments}
               />
             ))}
@@ -262,6 +263,7 @@ function MilestoneRow({
   run,
   pending,
   documents,
+  events,
   onDocsChanged,
 }: {
   escrow: EscrowView;
@@ -271,6 +273,7 @@ function MilestoneRow({
   run: Run;
   pending: string | null;
   documents: EscrowDocuments | null;
+  events: EscrowEvent[] | null;
   onDocsChanged: () => void;
 }) {
   const { trevlora, docs } = useWallet();
@@ -332,6 +335,15 @@ function MilestoneRow({
               ? "The client's review period has ended without a response. You can claim payment."
               : `If the client doesn't respond, you can claim payment on ${claimAt.toLocaleString()} (${timeUntil(claimAt)}).`)}
           {(role === "arbiter" || role === "viewer") && `Auto-approval is possible from ${claimAt.toLocaleString()}.`}
+        </p>
+      )}
+      {changesRequested(m, events, documents) && (
+        <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+          {role === "freelancer"
+            ? "The client asked for changes to your last delivery. Update the work and submit it again."
+            : role === "client"
+              ? "You asked for changes. Waiting for the freelancer to submit again."
+              : "Changes were requested. Waiting for the freelancer to submit again."}
         </p>
       )}
       {m.status === "Disputed" && m.disputedBy && (
