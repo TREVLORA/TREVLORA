@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { claimableAt, deadlinePassed, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, timeUntil, unreadEvidence } from "./escrow-logic";
+import { claimableAt, deadlinePassed, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -239,5 +239,26 @@ describe("unread evidence", () => {
   it("flags terms that were never uploaded when they are needed", () => {
     expect(unreadEvidence(submitted, docs({ terms: null }), true)).toEqual(["the agreement terms"]);
     expect(unreadEvidence(submitted, docs({ terms: null }), false)).toEqual([]);
+  });
+});
+
+describe("signInBanner", () => {
+  const some = true;
+  it("asks to sign in when the service says the session is missing", () => {
+    expect(signInBanner("needs-signin", false)).toBe("signin");
+  });
+
+  it("says it is signing in while the first load runs", () => {
+    expect(signInBanner("loading", false)).toBe("signing");
+  });
+
+  it("stays quiet once documents are loaded, even when refreshing", () => {
+    expect(signInBanner("loading", some)).toBeNull();
+    expect(signInBanner("idle", some)).toBeNull();
+    expect(signInBanner("idle", false)).toBeNull();
+  });
+
+  it("leaves service errors to their own message", () => {
+    expect(signInBanner("error", false)).toBeNull();
   });
 });

@@ -115,3 +115,16 @@ export function unreadEvidence(m: MilestoneView, documents: EscrowDocuments | nu
 export function listItems(items: string[]): string {
   return items.join(" and ");
 }
+
+export type DocsState = "idle" | "needs-signin" | "loading" | "error";
+
+/**
+ * What the single sign-in banner at the top of an escrow should show for a party.
+ * `signin` asks them to sign in, `signing` says it is happening, `null` means nothing to say
+ * (already in, a service error that has its own message, or nothing to sign in for).
+ */
+export function signInBanner(state: DocsState, hasDocuments: boolean): "signin" | "signing" | null {
+  if (state === "needs-signin") return "signin";
+  if (state === "loading" && !hasDocuments) return "signing";
+  return null;
+}
