@@ -1855,3 +1855,27 @@ fn storage_rent_is_extended_whenever_an_escrow_is_touched() {
     create_500(&s);
     assert_eq!(ttl(token_key), BUMP_AMOUNT);
 }
+
+#[test]
+fn using_an_escrow_also_renews_the_contract_instance() {
+    use crate::storage::{BUMP_AMOUNT, BUMP_THRESHOLD};
+    use soroban_sdk::testutils::storage::Instance as _;
+    let s = setup();
+    let id = create_500(&s);
+    let ttl = || {
+        s.env
+            .as_contract(&s.escrow.address, || s.env.storage().instance().get_ttl())
+    };
+    assert_eq!(ttl(), BUMP_AMOUNT);
+
+    // No new escrows and no admin calls for most of a lifetime: only escrow activity.
+    let aged = BUMP_AMOUNT - BUMP_THRESHOLD + 1;
+    s.env.ledger().with_mut(|l| l.sequence_number += aged);
+    assert!(ttl() < BUMP_THRESHOLD);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(ttl(), BUMP_AMOUNT, "a state change renews the instance");
+
+    s.env.ledger().with_mut(|l| l.sequence_number += aged);
+    s.escrow.get_escrow(&id);
+    assert_eq!(ttl(), BUMP_AMOUNT, "so does a read");
+}

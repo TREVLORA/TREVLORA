@@ -61,6 +61,8 @@ pub fn set_token_allowed(env: &Env, token: &Address, allowed: bool) {
 }
 
 pub fn load_escrow(env: &Env, id: u64) -> Result<Escrow, Error> {
+    // Any use of the contract keeps the instance (admin, id counter) alive too.
+    bump_instance(env);
     let key = DataKey::Escrow(id);
     let escrow = env
         .storage()
