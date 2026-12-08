@@ -14,6 +14,9 @@ const app = createApp({
   allowedOrigins: cfg.allowedOrigins,
   authLimit: cfg.authLimit,
   uploadLimit: cfg.uploadLimit,
+  readLimit: cfg.readLimit,
+  readIpLimit: cfg.readIpLimit,
+  escrowCacheMs: cfg.escrowCacheMs,
   trustProxy: cfg.trustProxy,
 });
 

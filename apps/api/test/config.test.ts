@@ -117,3 +117,14 @@ describe("database pool settings", () => {
     expect(() => loadConfig({ DB_POOL_MAX: "ten" } as NodeJS.ProcessEnv)).toThrow(/DB_POOL_MAX/);
   });
 });
+
+describe("read limits and the escrow cache", () => {
+  it("has defaults and reads overrides", () => {
+    const c = loadConfig({});
+    expect(c.readLimit.limit).toBe(60);
+    expect(c.readIpLimit.limit).toBe(300);
+    expect(c.escrowCacheMs).toBe(5000);
+    expect(loadConfig({ READ_RATE_LIMIT: "5", ESCROW_CACHE_MS: "0" }).readLimit.limit).toBe(5);
+    expect(() => loadConfig({ READ_RATE_LIMIT: "x" })).toThrow(/READ_RATE_LIMIT/);
+  });
+});

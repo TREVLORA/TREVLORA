@@ -36,3 +36,72 @@ describe("sdkChainReader", () => {
     await expect(sdkChainReader("C1").getEscrow(1n)).rejects.toBe(err);
   });
 });
+
+import { cacheEscrows } from "../src/chain.js";
+import type { EscrowView } from "@trevlora/sdk";
+
+describe("cacheEscrows", () => {
+  const view = (n: number) => ({ id: BigInt(n) }) as unknown as EscrowView;
+  const counting = () => {
+    const calls: bigint[] = [];
+    return { calls, chain: { getEscrow: async (id: bigint) => { calls.push(id); return id === 9n ? null : view(Number(id)); } } };
+  };
+
+  it("makes one chain call for many rapid reads of the same escrow", async () => {
+    const { calls, chain } = counting();
+    const src = cacheEscrows(chain, { ttlMs: 5000 });
+    await Promise.all(Array.from({ length: 50 }, () => src.get(1n)));
+    await src.get(1n);
+    expect(calls).toEqual([1n]);
+  });
+
+  it("asks again once the entry is older than the ttl", async () => {
+    const { calls, chain } = counting();
+    let t = 0;
+    const src = cacheEscrows(chain, { ttlMs: 1000 }, () => t);
+    await src.get(1n);
+    t = 999; await src.get(1n);
+    t = 1000; await src.get(1n);
+    expect(calls).toEqual([1n, 1n]);
+  });
+
+  it("remembers that an escrow does not exist", async () => {
+    const { calls, chain } = counting();
+    const src = cacheEscrows(chain, { ttlMs: 5000 });
+    expect(await src.get(9n)).toBeNull();
+    expect(await src.get(9n)).toBeNull();
+    expect(calls).toEqual([9n]);
+  });
+
+  it("does not cache a failure", async () => {
+    let n = 0;
+    const src = cacheEscrows({ getEscrow: async () => { if (n++ === 0) throw new Error("rpc down"); return view(1); } }, { ttlMs: 5000 });
+    await expect(src.get(1n)).rejects.toThrow("rpc down");
+    expect(await src.get(1n)).toEqual(view(1));
+  });
+
+  it("fresh always asks the chain, and updates what later reads see", async () => {
+    let current = view(1);
+    const src = cacheEscrows({ getEscrow: async () => current }, { ttlMs: 5000 });
+    expect(await src.get(1n)).toBe(current);
+    current = view(1);
+    expect(await src.get(1n)).not.toBe(current); // still the cached one
+    expect(await src.fresh(1n)).toBe(current);
+    expect(await src.get(1n)).toBe(current);
+  });
+
+  it("keeps at most maxEntries, dropping the oldest", async () => {
+    const { calls, chain } = counting();
+    const src = cacheEscrows(chain, { ttlMs: 5000, maxEntries: 2 });
+    await src.get(1n); await src.get(2n); await src.get(3n);
+    await src.get(1n); // was evicted
+    expect(calls).toEqual([1n, 2n, 3n, 1n]);
+  });
+
+  it("is off when ttl is 0", async () => {
+    const { calls, chain } = counting();
+    const src = cacheEscrows(chain, { ttlMs: 0 });
+    await src.get(1n); await src.get(1n);
+    expect(calls).toEqual([1n, 1n]);
+  });
+});

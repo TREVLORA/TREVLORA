@@ -268,6 +268,53 @@ describe("rate limiting", () => {
   });
 });
 
+describe("reading documents under load", () => {
+  const tokenFor = async (kp: Keypair) => login(kp);
+
+  it("limits reads per wallet and says when to retry", async () => {
+    app = createApp({ db, chain, auth, contractId: CONTRACT, allowedOrigins: [], readLimit: { limit: 2, windowMs: 60_000 } });
+    const token = await tokenFor(client);
+    const get = () => app.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${token}` } });
+    expect((await get()).status).toBe(200);
+    expect((await get()).status).toBe(200);
+    const limited = await get();
+    expect(limited.status).toBe(429);
+    expect(Number(limited.headers.get("Retry-After"))).toBeGreaterThan(0);
+  });
+
+  it("limits reads per IP across different wallets", async () => {
+    app = createApp({ db, chain, auth, contractId: CONTRACT, allowedOrigins: [], readIpLimit: { limit: 2, windowMs: 60_000 } });
+    const a = await tokenFor(client);
+    const b = await tokenFor(freelancer);
+    const get = (t: string) => app.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${t}` } });
+    expect((await get(a)).status).toBe(200);
+    expect((await get(b)).status).toBe(200);
+    expect((await get(a)).status).toBe(429);
+  });
+
+  it("reads the chain once for many rapid document requests", async () => {
+    let calls = 0;
+    const counting: ChainReader = { getEscrow: async (id) => { calls++; return id === 1n ? escrow : null; } };
+    app = createApp({ db, chain: counting, auth, contractId: CONTRACT, allowedOrigins: [], readLimit: { limit: 0, windowMs: 60_000 }, readIpLimit: { limit: 0, windowMs: 60_000 } });
+    const token = await tokenFor(client);
+    await Promise.all(Array.from({ length: 20 }, () => app.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${token}` } })));
+    expect(calls).toBe(1);
+  });
+
+  it("accepts a delivery submitted on-chain a moment after the page was read", async () => {
+    // The page read the escrow (and it was cached) before the freelancer submitted this delivery.
+    const later = "https://example.com/design-v2";
+    let current = escrow;
+    app = createApp({ db, chain: { getEscrow: async () => current }, auth, contractId: CONTRACT, allowedOrigins: [] });
+    const token = await tokenFor(freelancer);
+    const asFreelancer = (path: string, init?: RequestInit) => app.request(path, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" } });
+    expect((await asFreelancer("/escrows/1/documents")).status).toBe(200); // caches the old state
+    current = { ...escrow, milestones: [{ ...escrow.milestones[0]!, submission: await hex(later) }, escrow.milestones[1]!] };
+    const res = await asFreelancer("/escrows/1/milestones/0/delivery", { method: "PUT", body: JSON.stringify({ content: later }) });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("fallbacks", () => {
   it("describes itself at the root", async () => {
     const res = await app.request("/");

@@ -53,6 +53,9 @@ export function loadConfig(env = process.env) {
   return {
     authLimit: limit("AUTH_RATE_LIMIT", 30, "RATE_LIMIT_WINDOW"),
     uploadLimit: limit("UPLOAD_RATE_LIMIT", 20, "RATE_LIMIT_WINDOW"),
+    readLimit: limit("READ_RATE_LIMIT", 60, "RATE_LIMIT_WINDOW"),
+    readIpLimit: limit("READ_IP_RATE_LIMIT", 300, "RATE_LIMIT_WINDOW"),
+    escrowCacheMs: whole(env, "ESCROW_CACHE_MS", 5000),
     trustProxy: env.TRUST_PROXY === "true",
     port: whole(env, "PORT", 8787),
     databaseUrl: env.DATABASE_URL,

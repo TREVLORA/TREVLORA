@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
-import type { ChainReader } from "./chain.js";
+import { cacheEscrows, type ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.js";
@@ -28,6 +28,12 @@ export interface AppDeps {
   authLimit?: RateLimit;
   /** Per-wallet limit on document uploads. Default 20 per minute; limit 0 disables. */
   uploadLimit?: RateLimit;
+  /** Per-wallet limit on reading documents. Default 60 per minute; limit 0 disables. */
+  readLimit?: RateLimit;
+  /** Per-IP limit on reading documents, across wallets. Default 300 per minute; limit 0 disables. */
+  readIpLimit?: RateLimit;
+  /** How long an escrow read from the chain is reused for reading documents. Default 5000; 0 disables. */
+  escrowCacheMs?: number;
   /** Believe X-Forwarded-For. Only enable behind a proxy that sets it. */
   trustProxy?: boolean;
 }
@@ -60,6 +66,16 @@ export function createApp(deps: AppDeps) {
     createLimiter(deps.uploadLimit ?? { limit: 20, windowMs: 60_000 }),
     (c) => (c as Context<Env>).get("account"),
   );
+
+  const readByWallet = rateLimit(
+    createLimiter(deps.readLimit ?? { limit: 60, windowMs: 60_000 }),
+    (c) => (c as Context<Env>).get("account"),
+  );
+  const readByIp = rateLimit(
+    createLimiter(deps.readIpLimit ?? { limit: 300, windowMs: 60_000 }),
+    (c) => clientIp(c, deps.trustProxy ?? false),
+  );
+  const escrows = cacheEscrows(chain, { ttlMs: deps.escrowCacheMs ?? 5000 });
 
   app.get("/health", (c) => c.json({ ok: true, contractId }));
 
@@ -111,11 +127,11 @@ export function createApp(deps: AppDeps) {
   };
 
   /** Load the escrow named in the URL and the caller's role in it. */
-  async function load(c: Context<Env>): Promise<{ id: bigint; escrow: EscrowView; role: Role } | Response> {
+  async function load(c: Context<Env>, fresh = false): Promise<{ id: bigint; escrow: EscrowView; role: Role } | Response> {
     const raw = c.req.param("id") ?? "";
     if (!/^[1-9]\d{0,18}$/.test(raw)) return c.json({ error: "Invalid escrow id" }, 400);
     const id = BigInt(raw);
-    const escrow = await chain.getEscrow(id);
+    const escrow = await (fresh ? escrows.fresh(id) : escrows.get(id));
     if (!escrow) return c.json({ error: "Escrow not found" }, 404);
     const account = c.get("account");
     const role: Role | null =
@@ -135,7 +151,7 @@ export function createApp(deps: AppDeps) {
 
   // Store the agreement text. Only the client, and only if it matches the on-chain hash.
   app.put("/escrows/:id/terms", guard, byWallet, async (c) => {
-    const ctx = await load(c);
+    const ctx = await load(c, true);
     if (ctx instanceof Response) return ctx;
     if (ctx.role !== "client") return c.json({ error: "Only the client can upload the terms" }, 403);
     const content = await readContent(c, MAX_TERMS_BYTES);
@@ -154,7 +170,7 @@ export function createApp(deps: AppDeps) {
 
   // Store a delivery. Only the freelancer, and only if it matches the milestone's on-chain submission.
   app.put("/escrows/:id/milestones/:milestone/delivery", guard, byWallet, async (c) => {
-    const ctx = await load(c);
+    const ctx = await load(c, true);
     if (ctx instanceof Response) return ctx;
     if (ctx.role !== "freelancer") return c.json({ error: "Only the freelancer can upload deliveries" }, 403);
     const raw = c.req.param("milestone") ?? "";
@@ -176,7 +192,7 @@ export function createApp(deps: AppDeps) {
   });
 
   // Everything stored for an escrow. Parties only.
-  app.get("/escrows/:id/documents", guard, async (c) => {
+  app.get("/escrows/:id/documents", readByIp, guard, readByWallet, async (c) => {
     const ctx = await load(c);
     if (ctx instanceof Response) return ctx;
     const rows = await db.query<{ kind: string; milestone: number; hash: string; content: string; author: string; created_at: string }>(
