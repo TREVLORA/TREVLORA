@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowView, MilestoneView } from "@trevlora/sdk";
-import { claimableAt, deadlinePassed, hasDispute, pendingActions, percent, reviewPeriodLabel, roleOf, timeUntil } from "./escrow-logic";
+import { claimableAt, deadlinePassed, hasDispute, pendingActions, halfOf, percent, reviewPeriodLabel, roleOf, settlement, timeUntil } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -161,5 +161,41 @@ describe("timeUntil boundaries", () => {
   });
   it("rounds partial seconds up so it never says now too early", () => {
     expect(timeUntil(new Date(now.getTime() + 400), now)).toBe("in 1 second");
+  });
+});
+
+describe("settlement", () => {
+  it("says who gets what for a split", () => {
+    expect(settlement("120", "45")).toEqual({ ok: true, toFreelancer: "45", toClient: "75" });
+  });
+
+  it("allows both extremes", () => {
+    expect(settlement("120", "0")).toEqual({ ok: true, toFreelancer: "0", toClient: "120" });
+    expect(settlement("120", "120")).toEqual({ ok: true, toFreelancer: "120", toClient: "0" });
+  });
+
+  it("handles decimals without floating point error", () => {
+    expect(settlement("0.3", "0.1")).toEqual({ ok: true, toFreelancer: "0.1", toClient: "0.2" });
+    expect(settlement("10", " 2.5 ")).toEqual({ ok: true, toFreelancer: "2.5", toClient: "7.5" });
+  });
+
+  it("explains an empty or malformed entry", () => {
+    for (const bad of ["", "  ", "abc", "-5", "1e3", "1,5", "12.12345678"]) {
+      const r = settlement("120", bad);
+      expect(r.ok, bad).toBe(false);
+    }
+    expect(settlement("120", "")).toMatchObject({ reason: expect.stringContaining("0 to 120") });
+  });
+
+  it("refuses more than the milestone is worth", () => {
+    expect(settlement("120", "120.0000001")).toEqual({ ok: false, reason: "The freelancer can get at most 120." });
+  });
+});
+
+describe("halfOf", () => {
+  it("halves evenly and rounds odd amounts down to the smallest unit", () => {
+    expect(halfOf("120")).toBe("60");
+    expect(halfOf("0.0000001")).toBe("0");
+    expect(halfOf("0.0000003")).toBe("0.0000001");
   });
 });

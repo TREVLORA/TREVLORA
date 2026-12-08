@@ -1,4 +1,4 @@
-import { autoApprovalAt, canClaimAutoApproval, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 
 export type Role = "client" | "freelancer" | "arbiter" | "viewer";
 
@@ -66,4 +66,29 @@ export function timeUntil(at: Date, now = new Date()): string {
 /** When a submitted milestone becomes claimable by the freelancer, or null. */
 export function claimableAt(escrow: EscrowView, m: MilestoneView): Date | null {
   return autoApprovalAt(escrow, m.index);
+}
+
+export type Settlement = { ok: true; toFreelancer: string; toClient: string } | { ok: false; reason: string };
+
+/**
+ * How a disputed milestone of `amount` would be split if the freelancer got `input`.
+ * The arbiter types a number, so say plainly who gets what, or why it isn't allowed.
+ */
+export function settlement(amount: string, input: string): Settlement {
+  const text = input.trim();
+  if (text === "") return { ok: false, reason: "Enter how much the freelancer gets, from 0 to " + amount + "." };
+  let wanted: bigint;
+  try {
+    wanted = toBaseUnits(text);
+  } catch {
+    return { ok: false, reason: "Enter a plain number such as 60 or 12.5, with at most 7 decimal places." };
+  }
+  const total = toBaseUnits(amount);
+  if (wanted > total) return { ok: false, reason: `The freelancer can get at most ${amount}.` };
+  return { ok: true, toFreelancer: fromBaseUnits(wanted), toClient: fromBaseUnits(total - wanted) };
+}
+
+/** Half of `amount`, rounded down to the smallest unit, as a decimal string. */
+export function halfOf(amount: string): string {
+  return fromBaseUnits(toBaseUnits(amount) / 2n);
 }
