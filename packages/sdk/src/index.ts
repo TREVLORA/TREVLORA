@@ -16,6 +16,7 @@ export { fetchEscrowEvents, type EscrowEvent, type EscrowEventType } from "./eve
 export { TrevloraDocs, TrevloraApiError, type EscrowDocuments, type TrevloraDocsOptions } from "./docs.js";
 export { autoApprovalAt, canClaimAutoApproval } from "./schedule.js";
 export { sha256, toHash32 } from "./hash.js";
+export { MAX_TITLE_BYTES, MAX_TERMS_BYTES, MAX_DELIVERY_BYTES, utf8Length } from "./limits.js";
 export {
   TESTNET,
   MAINNET,

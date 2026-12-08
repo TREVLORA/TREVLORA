@@ -2,15 +2,15 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { sha256, type EscrowView } from "@trevlora/sdk";
+import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
 import type { ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.js";
 
-export const MAX_TERMS_BYTES = 50_000;
-export const MAX_DELIVERY_BYTES = 10_000;
+// Shared with the web app, so the form can refuse text the service would reject.
+export { MAX_TERMS_BYTES, MAX_DELIVERY_BYTES };
 /**
  * Hard cap on any request body, checked before it is read into memory. Text can grow
  * up to six times when JSON-escaped, so this sits well above the content limits and
