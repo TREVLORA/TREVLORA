@@ -150,6 +150,17 @@ try {
 
 A transaction that was included in a ledger but failed throws `TransactionFailed` with `txHash` set.
 
+## Can the freelancer be paid?
+
+A payout to a classic account fails if the account doesn't exist, and for USDC if it has no authorised trustline. Because the freelancer only finds out when the client approves, check first:
+
+```ts
+const check = await trevlora.canReceive(freelancerAddress, usdcContractId(TESTNET));
+if (!check.canReceive) console.log(RECIPIENT_MESSAGES[check.problem!]("USDC")); // NoAccount, NoTrustline or NotAuthorized
+```
+
+It reports `checked: false` (and `canReceive: true`) for a token it doesn't know how to check, or if the network can't be reached.
+
 ## Related tools
 
 - **[`@trevlora/ui`](../packages/ui/README.md)**: React status badges, a wallet button and a milestone list that take the SDK's types.

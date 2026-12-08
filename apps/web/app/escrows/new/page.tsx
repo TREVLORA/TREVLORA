@@ -6,6 +6,7 @@ import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } 
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
+import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
 import { errorText, useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { UnconfirmedNotice } from "@/components/unconfirmed";
@@ -70,6 +71,8 @@ function NewEscrowForm({ address }: { address: string }) {
   const total = useMemo(() => draftTotal(milestones), [milestones]);
 
   const symbol = TOKENS.find((t) => t.id === token)?.symbol ?? "";
+  // A freelancer who can't receive the token would be stuck unpaid after the client had funded.
+  const recipientWarning = recipientProblemText(useRecipientCheck(freelancer.trim(), token, 500), symbol);
   const valid = Object.keys(errors).length === 0;
   const show = (k: string) => (touched ? errors[k] : undefined);
 
@@ -147,6 +150,12 @@ function NewEscrowForm({ address }: { address: string }) {
         <Field label="Freelancer address" error={show("freelancer")} hint="The account that will receive payment.">
           <Input value={freelancer} onChange={(e) => setFreelancer(e.target.value)} placeholder="G…" className="font-mono" aria-invalid={!!show("freelancer")} />
         </Field>
+        {recipientWarning && (
+          <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <strong>Check before you continue.</strong> {recipientWarning} If you fund this escrow now, the freelancer could deliver and
+            you would be unable to pay until they fix it.
+          </p>
+        )}
         <Field
           label="Arbiter (optional)"
           error={show("arbiter")}

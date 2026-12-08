@@ -9,6 +9,7 @@ import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
 import { changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
+import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
 import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
@@ -91,6 +92,12 @@ export function EscrowWorkspace() {
   }, [escrow, docsClient]);
 
   const { run, pending, unconfirmed, recheck, dismissUnconfirmed } = useAction(reload, reload);
+  // Only the client pays, so only the client needs to know if the freelancer can't receive it.
+  const payingClient = !!escrow && roleOf(escrow, address) === "client" && escrow.status === "Funded";
+  const recipientProblem = recipientProblemText(
+    useRecipientCheck(payingClient ? escrow!.freelancer : null, escrow?.token ?? ""),
+    escrow ? tokenSymbol(escrow.token) : "",
+  );
 
   if (!validId || error) {
     return (
@@ -203,6 +210,7 @@ export function EscrowWorkspace() {
                 documents={documents}
                 events={events}
                 onDocsChanged={loadDocuments}
+                recipientProblem={recipientProblem}
               />
             ))}
           </section>
@@ -268,6 +276,7 @@ function MilestoneRow({
   documents,
   events,
   onDocsChanged,
+  recipientProblem,
 }: {
   escrow: EscrowView;
   m: MilestoneView;
@@ -278,6 +287,8 @@ function MilestoneRow({
   documents: EscrowDocuments | null;
   events: EscrowEvent[] | null;
   onDocsChanged: () => void;
+  /** Why the freelancer can't be paid right now, if the ledger shows it. Blocks approving. */
+  recipientProblem: string | null;
 }) {
   const { trevlora, docs } = useWallet();
   const toast = useToast();
@@ -396,7 +407,13 @@ function MilestoneRow({
 
           {role === "client" && m.status === "Submitted" && (
             <>
+              {recipientProblem && (
+                <p role="alert" className="w-full rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
+                  You can&apos;t approve this yet. {recipientProblem} Ask the freelancer to fix it, then this will be available.
+                </p>
+              )}
               <Button
+                disabled={!!recipientProblem}
                 loading={pending === key("approve")}
                 onClick={() => {
                   // Paying can't be undone, so check before releasing money for work that hasn't been read.
