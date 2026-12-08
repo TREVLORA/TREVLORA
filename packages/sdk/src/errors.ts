@@ -19,14 +19,27 @@ export type TrevloraErrorCode =
   | "SubmissionMismatch"
   | "InvalidMilestoneTitle"
   | "NoPendingAdmin"
-  | "TransactionFailed";
+  | "TransactionFailed"
+  | "UserRejected"
+  | "NetworkRejected"
+  | "TransactionPending";
 
-/** An error returned by the escrow contract, or a failed transaction. */
+/**
+ * An error returned by the escrow contract, or a failed transaction.
+ *
+ * After signing, three outcomes need different handling:
+ * - `UserRejected`: the wallet declined to sign. Nothing was sent.
+ * - `NetworkRejected`: the network refused the transaction. Nothing happened, so retrying is safe.
+ * - `TransactionPending`: it was sent and the result is unknown. It may still land, so do not retry
+ *   blindly: call `waitForTransaction(error.txHash)` first.
+ */
 export class TrevloraError extends Error {
   constructor(
     public readonly code: TrevloraErrorCode,
     message?: string,
     public readonly cause?: unknown,
+    /** Hash of the transaction, when it was signed. Set for `TransactionPending`. */
+    public readonly txHash?: string,
   ) {
     super(message ?? code);
     this.name = "TrevloraError";
@@ -55,4 +68,7 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   InvalidMilestoneTitle: "A milestone title must be between 1 and 128 bytes.",
   NoPendingAdmin: "No admin handover is waiting to be accepted.",
   TransactionFailed: "The transaction failed.",
+  UserRejected: "Cancelled in your wallet. Nothing was sent.",
+  NetworkRejected: "The network did not accept the transaction. Nothing happened, so it is safe to try again.",
+  TransactionPending: "The transaction was sent but is not confirmed yet. Check its status before trying again, or you may do the same thing twice.",
 };

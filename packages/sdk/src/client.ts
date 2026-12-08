@@ -1,5 +1,5 @@
-import type { Buffer } from "buffer";
-import type { AssembledTransaction, ClientOptions } from "@stellar/stellar-sdk/contract";
+import { Buffer } from "buffer";
+import type { ClientOptions } from "@stellar/stellar-sdk/contract";
 import {
   Client as EscrowContract,
   EscrowStatus,
@@ -11,7 +11,8 @@ import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
-import { rpc } from "@stellar/stellar-sdk";
+import { rpc, scValToNative } from "@stellar/stellar-sdk";
+import { AssembledTransaction, SentTransaction } from "@stellar/stellar-sdk/contract";
 import { ERROR_MESSAGES, TrevloraError, type TrevloraErrorCode } from "./errors.js";
 
 export type EscrowStatusName = keyof typeof EscrowStatus;
@@ -91,6 +92,15 @@ export interface EscrowView {
   status: EscrowStatusName;
   createdAt: Date;
   milestones: MilestoneView[];
+}
+
+/** What the network says about a transaction we sent. */
+export interface TransactionOutcome {
+  /** `NOT_FOUND` means it has not been included yet, or never will be. */
+  status: "SUCCESS" | "FAILED" | "NOT_FOUND";
+  txHash: string;
+  /** The contract's return value (for example the new escrow id), when it succeeded. */
+  returnValue?: unknown;
 }
 
 export interface TxResult<T = void> {
@@ -315,6 +325,34 @@ export class Trevlora {
     return toTrevloraError(err, this.docToName);
   }
 
+  /**
+   * Look a transaction up until the network has an answer, or `timeoutSeconds` pass. Use it after a
+   * `TransactionPending` error, before deciding whether to try again.
+   */
+  async waitForTransaction(
+    txHash: string,
+    opts: { timeoutSeconds?: number; pollMs?: number } = {},
+  ): Promise<TransactionOutcome> {
+    const deadline = Date.now() + (opts.timeoutSeconds ?? 60) * 1000;
+    const pollMs = opts.pollMs ?? 2000;
+    for (;;) {
+      let res: rpc.Api.GetTransactionResponse | undefined;
+      try {
+        res = await this.rpc.getTransaction(txHash);
+      } catch {
+        // The network may be briefly unreachable. Keep trying until the deadline.
+      }
+      if (res && res.status !== rpc.Api.GetTransactionStatus.NOT_FOUND) {
+        if (res.status === rpc.Api.GetTransactionStatus.SUCCESS) {
+          return { status: "SUCCESS", txHash, returnValue: res.returnValue ? scValToNative(res.returnValue) : undefined };
+        }
+        return { status: "FAILED", txHash };
+      }
+      if (Date.now() >= deadline) return { status: "NOT_FOUND", txHash };
+      await new Promise((r) => setTimeout(r, pollMs));
+    }
+  }
+
   private async send<T>(
     tx: AssembledTransaction<{ isErr(): boolean; unwrap(): T; unwrapErr(): unknown }>,
   ): Promise<TxResult<T>> {
@@ -326,11 +364,15 @@ export class Trevlora {
     try {
       sent = await tx.signAndSend();
     } catch (e) {
-      throw new TrevloraError("TransactionFailed", errorMessage(e), e);
+      throw classifySendError(e, signedHash(tx));
+    }
+    const txHash = sent.sendTransactionResponse?.hash;
+    // Included in a ledger, but the transaction itself failed (for example it ran out of resources).
+    if (sent.getTransactionResponse?.status === "FAILED") {
+      throw new TrevloraError("TransactionFailed", "The transaction was included but failed, so nothing changed.", undefined, txHash);
     }
     const result = sent.result;
     if (result.isErr()) throw this.toError(result.unwrapErr());
-    const txHash = sent.sendTransactionResponse?.hash;
     return {
       value: result.unwrap(),
       txHash,
@@ -367,6 +409,37 @@ export class Trevlora {
       })),
     };
   }
+}
+
+/** The hash of the transaction as signed, once signing has succeeded. Before that there is none. */
+function signedHash(tx: unknown): string | undefined {
+  try {
+    const signed = (tx as { signed?: { hash(): Uint8Array } }).signed;
+    return signed ? Buffer.from(signed.hash()).toString("hex") : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Decide what a failure from `signAndSend` means. Before the transaction is signed, nothing has been
+ * sent: it is either a refusal in the wallet or some other failure. Once it is signed, the only
+ * certain "nothing happened" is the network answering that it refused the transaction. Anything else
+ * (a timeout, a dropped connection, never seeing it confirmed) leaves the outcome unknown.
+ */
+export function classifySendError(e: unknown, txHash?: string): TrevloraError {
+  const message = errorMessage(e);
+  if (txHash) {
+    const refused = e instanceof SentTransaction.Errors.SendFailed && !/"status":\s*"DUPLICATE"/.test(message);
+    if (refused) return new TrevloraError("NetworkRejected", ERROR_MESSAGES.NetworkRejected, e, txHash);
+    return new TrevloraError("TransactionPending", ERROR_MESSAGES.TransactionPending, e, txHash);
+  }
+  const rejected =
+    e instanceof AssembledTransaction.Errors.UserRejected ||
+    (e as { code?: unknown } | null)?.code === -4 ||
+    /reject|declin|cancel|denied|refus/i.test(message);
+  if (rejected) return new TrevloraError("UserRejected", ERROR_MESSAGES.UserRejected, e);
+  return new TrevloraError("TransactionFailed", message, e);
 }
 
 function toUnixSeconds(d: Date | number): number {

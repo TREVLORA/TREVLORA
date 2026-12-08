@@ -8,6 +8,7 @@ export type {
   EscrowStatusName,
   MilestoneStatusName,
   TxResult,
+  TransactionOutcome,
   SignTransaction,
 } from "./client.js";
 export { TrevloraError, ERROR_MESSAGES, type TrevloraErrorCode } from "./errors.js";

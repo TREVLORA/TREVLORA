@@ -18,6 +18,7 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 - Docs: [self-review](docs/self-review.md) of the contract and document handling (not an audit), with ten findings.
 
 ### Improved
+- SDK: a failure after signing is no longer always `TransactionFailed`. `UserRejected` (wallet declined, nothing sent), `NetworkRejected` (the network refused it, safe to retry) and `TransactionPending` (sent, outcome unknown, with `txHash`) are now separate, and `waitForTransaction(hash)` looks up what happened. Before, a confirmation timeout looked like a failure, so a retry could create a second escrow.
 - Mobile: buttons, inputs, the header controls and the nav are 44px tall on phones, form text is 16px so iOS Safari doesn't zoom on focus, the mobile nav highlights the current page, and the footer no longer touches the screen edges. `@trevlora/ui` buttons are 44px on touch screens. Browser smoke tests now fail if a phone layout scrolls sideways or a control is under 44px.
 
 - Asking for changes: a milestone sent back for changes now says so to both sides ("The client asked for changes to your last delivery…"). Before, it looked identical to a milestone nobody had delivered, so the freelancer got no hint that anything was wrong. If the client approves a delivery the freelancer has just replaced, the page now reloads itself to show the new one, instead of leaving the client to retry the same failing action.

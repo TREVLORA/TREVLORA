@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { Buffer } from "buffer";
-import { Trevlora, TrevloraError } from "./index.js";
+import { AssembledTransaction, SentTransaction } from "@stellar/stellar-sdk/contract";
+import { ERROR_MESSAGES, Trevlora, TrevloraError } from "./index.js";
 import { errorMessage } from "./client.js";
 import { EscrowStatus, MilestoneStatus } from "./generated.js";
 
@@ -170,29 +171,100 @@ describe("sending transactions", () => {
     expect(signAndSend).not.toHaveBeenCalled();
   });
 
-  it("wraps signing and network failures as TransactionFailed", async () => {
+  it("reports other failures before signing as TransactionFailed, with the original words", async () => {
     const tx = {
       result: { isErr: () => false, unwrap: () => null },
-      signAndSend: async () => { throw new Error("User declined access"); },
+      signAndSend: async () => { throw new Error("Account not found: GABC"); },
     };
     const t = client({ fund_escrow: async () => tx });
     const e = await t.fundEscrow(1).catch((x) => x);
     expect(e).toBeInstanceOf(TrevloraError);
     expect(e.code).toBe("TransactionFailed");
-    expect(e.message).toMatch(/User declined access/);
+    expect(e.message).toMatch(/Account not found/);
   });
 
-  it("keeps the wallet's own words when it rejects with a plain object", async () => {
+  it("reports a refusal in the wallet as UserRejected, whatever shape it arrives in", async () => {
     // Stellar Wallets Kit rejects with { code, message }, not an Error.
+    for (const thrown of [
+      { code: -4, message: "The user rejected this request." },
+      new Error("User declined access"),
+      new AssembledTransaction.Errors.UserRejected("nope"),
+    ]) {
+      const tx = { result: { isErr: () => false, unwrap: () => null }, signAndSend: async () => { throw thrown; } };
+      const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
+      expect(e.code).toBe("UserRejected");
+      expect(e.txHash).toBeUndefined();
+      expect(e.message).toBe(ERROR_MESSAGES.UserRejected);
+    }
+  });
+
+  it("does not call a failure after signing a refusal, even if the words say 'rejected'", async () => {
     const tx = {
       result: { isErr: () => false, unwrap: () => null },
-      signAndSend: async () => { throw { code: -4, message: "The user rejected this request." }; },
+      signed: { hash: () => Buffer.alloc(32, 0xcd) },
+      signAndSend: async () => { throw new Error("the connection was rejected by the proxy"); },
     };
-    const t = client({ fund_escrow: async () => tx });
-    const e = await t.fundEscrow(1).catch((x) => x);
+    const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
+    expect(e.code).toBe("TransactionPending");
+    expect(e.txHash).toBe("cd".repeat(32));
+  });
+
+  it("reports a confirmation timeout as TransactionPending with the hash, so it is not retried blindly", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signed: { hash: () => Buffer.alloc(32, 0xab) },
+      signAndSend: async () => { throw new SentTransaction.Errors.TransactionStillPending("Waited 60 seconds"); },
+    };
+    const e = await client({ create_escrow: async () => tx }).createEscrow({
+      freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [{ title: "a", amount: "1" }],
+    }).catch((x) => x);
+    expect(e).toBeInstanceOf(TrevloraError);
+    expect(e.code).toBe("TransactionPending");
+    expect(e.txHash).toBe("ab".repeat(32));
+  });
+
+  it("reports a dropped connection while submitting as TransactionPending too", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signed: { hash: () => Buffer.alloc(32, 1) },
+      signAndSend: async () => { throw new TypeError("fetch failed"); },
+    };
+    const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
+    expect(e.code).toBe("TransactionPending");
+  });
+
+  it("reports a transaction the network refused as NetworkRejected, which is safe to retry", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signed: { hash: () => Buffer.alloc(32, 2) },
+      signAndSend: async () => { throw new SentTransaction.Errors.SendFailed('Sending the transaction to the network failed!\n{ "status": "ERROR" }'); },
+    };
+    const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
+    expect(e.code).toBe("NetworkRejected");
+  });
+
+  it("treats a duplicate submission as pending, because the first copy may still land", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signed: { hash: () => Buffer.alloc(32, 3) },
+      signAndSend: async () => { throw new SentTransaction.Errors.SendFailed('{ "status": "DUPLICATE" }'); },
+    };
+    const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
+    expect(e.code).toBe("TransactionPending");
+  });
+
+  it("reports a transaction that was included but failed, with its hash", async () => {
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signAndSend: async () => ({
+        result: { isErr: () => false, unwrap: () => null },
+        sendTransactionResponse: { hash: "h1" },
+        getTransactionResponse: { status: "FAILED" },
+      }),
+    };
+    const e = await client({ fund_escrow: async () => tx }).fundEscrow(1).catch((x) => x);
     expect(e.code).toBe("TransactionFailed");
-    expect(e.message).toBe("The user rejected this request.");
-    expect(e.message).not.toContain("[object");
+    expect(e.txHash).toBe("h1");
   });
 
   it("reports contract errors that only appear after submission", async () => {
@@ -246,5 +318,40 @@ describe("errorMessage", () => {
     const loop: Record<string, unknown> = {};
     loop.self = loop;
     expect(errorMessage(loop)).toBe("Unknown error");
+  });
+});
+
+describe("waitForTransaction", () => {
+  const withRpc = (getTransaction: (hash: string) => Promise<unknown>) => {
+    const t = client({});
+    (t as any).rpc = { getTransaction };
+    return t;
+  };
+
+  it("returns the outcome and the contract's return value once the network has it", async () => {
+    const { nativeToScVal } = await import("@stellar/stellar-sdk");
+    let calls = 0;
+    const t = withRpc(async () => (++calls < 3
+      ? { status: "NOT_FOUND" }
+      : { status: "SUCCESS", returnValue: nativeToScVal(42n, { type: "u64" }) }));
+    const out = await t.waitForTransaction("h", { pollMs: 1 });
+    expect(out).toEqual({ status: "SUCCESS", txHash: "h", returnValue: 42n });
+    expect(calls).toBe(3);
+  });
+
+  it("reports a failed transaction", async () => {
+    const t = withRpc(async () => ({ status: "FAILED" }));
+    expect(await t.waitForTransaction("h", { pollMs: 1 })).toEqual({ status: "FAILED", txHash: "h" });
+  });
+
+  it("keeps going through a brief network error", async () => {
+    let calls = 0;
+    const t = withRpc(async () => { if (++calls === 1) throw new Error("fetch failed"); return { status: "FAILED" }; });
+    expect((await t.waitForTransaction("h", { pollMs: 1 })).status).toBe("FAILED");
+  });
+
+  it("gives up with NOT_FOUND at the deadline", async () => {
+    const t = withRpc(async () => ({ status: "NOT_FOUND" }));
+    expect(await t.waitForTransaction("h", { timeoutSeconds: 0.05, pollMs: 5 })).toEqual({ status: "NOT_FOUND", txHash: "h" });
   });
 });

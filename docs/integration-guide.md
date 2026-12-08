@@ -124,6 +124,32 @@ try {
 }
 ```
 
+### After the wallet signs
+
+Once a transaction is signed, "it threw" no longer means "it didn't happen". Three codes tell the outcomes apart:
+
+| Code | Meaning | Safe to retry? |
+|---|---|---|
+| `UserRejected` | The wallet declined to sign. Nothing was sent. | Yes |
+| `NetworkRejected` | The network refused the transaction. Nothing happened. | Yes |
+| `TransactionPending` | It was sent and the result is unknown (a timeout, a dropped connection). It may still land. `error.txHash` is its hash. | **No, check first** |
+
+```ts
+try {
+  await trevlora.createEscrow(params);
+} catch (e) {
+  if (e instanceof TrevloraError && e.code === "TransactionPending") {
+    // Retrying now could create a second escrow. Ask the network what happened to the first.
+    const outcome = await trevlora.waitForTransaction(e.txHash!);
+    if (outcome.status === "SUCCESS") escrowId = outcome.returnValue as bigint; // the new id
+    else if (outcome.status === "FAILED") { /* included but failed: nothing changed, safe to retry */ }
+    else { /* NOT_FOUND after the wait: still unknown. Show the explorer link and let the person decide */ }
+  }
+}
+```
+
+A transaction that was included in a ledger but failed throws `TransactionFailed` with `txHash` set.
+
 ## Related tools
 
 - **[`@trevlora/ui`](../packages/ui/README.md)**: React status badges, a wallet button and a milestone list that take the SDK's types.
