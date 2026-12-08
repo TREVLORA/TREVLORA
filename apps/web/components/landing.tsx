@@ -76,7 +76,7 @@ export function RecentEscrows({ limit = 3 }: { limit?: number }) {
             )}
           </p>
         </div>
-        <Link href="/verify" className="text-sm font-medium text-emerald-700 hover:underline">
+        <Link href="/verify" className="-my-3 inline-block py-3 text-sm font-medium text-emerald-700 hover:underline">
           Look up an escrow →
         </Link>
       </Reveal>

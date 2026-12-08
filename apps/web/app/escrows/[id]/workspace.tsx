@@ -122,7 +122,7 @@ export function EscrowWorkspace() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <Link href="/" className="text-sm text-slate-500 hover:text-slate-800">
+          <Link href="/" className="-my-3 inline-block py-3 text-sm text-slate-500 hover:text-slate-800">
             ← Dashboard
           </Link>
           <h1 className="mt-1 flex items-center gap-3 text-2xl font-semibold tracking-tight">
