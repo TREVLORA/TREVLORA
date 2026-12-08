@@ -39,7 +39,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 
 | Variable | Default | Notes |
 |---|---|---|
-| `DATABASE_URL` | none (in-memory PGlite) | PostgreSQL connection string. Required in production |
+| `DATABASE_URL` | none (in-memory PGlite) | PostgreSQL connection string. Required in production, at least 32 characters |
 | `TOKEN_SECRET` | random per start | Long random string. Signs session tokens, and the sign-in key is derived from it. Required in production |
 | `SERVER_SECRET` | derived from `TOKEN_SECRET` | Optional Stellar secret key (`S...`) to use as the sign-in key instead. Needs no funds |
 | `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost` | The API's host name, bound into sign-in challenges |
