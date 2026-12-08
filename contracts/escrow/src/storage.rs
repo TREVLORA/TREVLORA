@@ -3,9 +3,9 @@ use soroban_sdk::{contracttype, Address, Env};
 use crate::{errors::Error, types::Escrow};
 
 // ~30 days at 5s ledgers; entries are bumped to ~120 days on every touch.
-const DAY_IN_LEDGERS: u32 = 17_280;
-const BUMP_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
-const BUMP_AMOUNT: u32 = 120 * DAY_IN_LEDGERS;
+pub(crate) const DAY_IN_LEDGERS: u32 = 17_280;
+pub(crate) const BUMP_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
+pub(crate) const BUMP_AMOUNT: u32 = 120 * DAY_IN_LEDGERS;
 
 #[contracttype]
 #[derive(Clone)]

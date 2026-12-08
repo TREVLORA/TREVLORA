@@ -1626,3 +1626,232 @@ fn milestone_titles_must_be_present_and_short() {
     );
     assert!(try_title(&"x".repeat(MAX_TITLE_BYTES as usize)).is_ok());
 }
+
+/// With `mock_all_auths` a missing `require_auth` goes unnoticed, so check, call by
+/// call, that exactly one signature is demanded and that it is the right one.
+#[test]
+fn every_state_changing_call_demands_exactly_the_right_signer() {
+    let s = setup();
+    let e = &s.env;
+    let only = |who: &Address, call: &str| {
+        let auths = e.auths();
+        assert_eq!(auths.len(), 1, "{call}: expected a single signer");
+        assert_eq!(&auths[0].0, who, "{call}: wrong signer");
+    };
+
+    let id = create_500(&s);
+    only(&s.client, "create_escrow");
+    s.escrow.fund_escrow(&id);
+    only(&s.client, "fund_escrow");
+
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    only(&s.freelancer, "submit_milestone");
+    s.escrow.reject_submission(&id, &0);
+    only(&s.client, "reject_submission");
+
+    s.escrow.raise_dispute(&id, &0, &s.freelancer);
+    only(&s.freelancer, "raise_dispute by the freelancer");
+    s.escrow.resolve_dispute(&id, &0, &s.arbiter, &40);
+    only(&s.arbiter, "resolve_dispute");
+
+    s.escrow.raise_dispute(&id, &1, &s.client);
+    only(&s.client, "raise_dispute by the client");
+    s.escrow.resolve_dispute(&id, &1, &s.client, &200);
+    only(&s.client, "resolve_dispute by the client");
+
+    // Refund path: milestone 2 has no deadline, so use a fresh escrow with one.
+    let late = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 3),
+        &0u64,
+        &vec![e, ms(e, "late", 50, 2_000)],
+    );
+    s.escrow.fund_escrow(&late);
+    at(&s, 2_001);
+    s.escrow.claim_refund(&late, &0);
+    only(&s.client, "claim_refund");
+
+    // Cancel: the freelancer after funding, either party before.
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    only(&s.freelancer, "cancel_escrow after funding");
+    let unfunded = create_500(&s);
+    s.escrow.cancel_escrow(&unfunded, &s.client);
+    only(&s.client, "cancel_escrow before funding");
+}
+
+#[test]
+fn a_call_signed_by_the_wrong_account_is_rejected_by_the_host() {
+    use soroban_sdk::testutils::{MockAuth, MockAuthInvoke};
+    use soroban_sdk::IntoVal;
+
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+
+    // Only the freelancer signs, but approving takes the client.
+    let sub = hash(&s.env, 1);
+    s.env.set_auths(&[]);
+    let args = (id, 0u32, sub.clone()).into_val(&s.env);
+    let result = s
+        .escrow
+        .mock_auths(&[MockAuth {
+            address: &s.freelancer,
+            invoke: &MockAuthInvoke {
+                contract: &s.escrow.address,
+                fn_name: "approve_milestone",
+                args,
+                sub_invokes: &[],
+            },
+        }])
+        .try_approve_milestone(&id, &0, &sub);
+    assert!(
+        result.is_err(),
+        "the freelancer's signature must not approve"
+    );
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Submitted
+    );
+}
+
+#[test]
+fn the_milestone_limit_is_inclusive() {
+    let s = setup();
+    let e = &s.env;
+    let mut exactly = vec![e];
+    for _ in 0..MAX_MILESTONES {
+        exactly.push_back(ms(e, "x", 1, 0));
+    }
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &0u64,
+        &exactly,
+    );
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.milestones.len(), MAX_MILESTONES);
+    assert_eq!(esc.total_amount, MAX_MILESTONES as i128);
+
+    // And every one of them can be funded and paid.
+    s.escrow.fund_escrow(&id);
+    for i in 0..MAX_MILESTONES {
+        s.escrow.submit_milestone(&id, &i, &hash(e, 1));
+        s.escrow.approve_milestone(&id, &i, &cur(&s, &id, &i));
+    }
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+    assert_invariant(&s, id);
+}
+
+#[test]
+fn settled_milestones_cannot_be_disputed() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 0),
+        &0u64,
+        &vec![
+            e,
+            ms(e, "paid", 10, 0),
+            ms(e, "refunded", 10, 2_000),
+            ms(e, "resolved", 10, 0),
+            ms(e, "open", 10, 0),
+        ],
+    );
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
+    at(&s, 2_001);
+    s.escrow.claim_refund(&id, &1);
+    s.escrow.raise_dispute(&id, &2, &s.client);
+    s.escrow.resolve_dispute(&id, &2, &s.arbiter, &5);
+
+    for (i, who) in [(0u32, &s.client), (1, &s.freelancer), (2, &s.client)] {
+        assert_eq!(
+            s.escrow.try_raise_dispute(&id, &i, who),
+            Err(Ok(Error::InvalidMilestoneState)),
+            "milestone {i}"
+        );
+    }
+    // A milestone can only be disputed once.
+    s.escrow.raise_dispute(&id, &3, &s.client);
+    assert_eq!(
+        s.escrow.try_raise_dispute(&id, &3, &s.freelancer),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    // The arbiter rules on disputes but cannot start one.
+    assert_eq!(
+        s.escrow.try_raise_dispute(&id, &3, &s.arbiter),
+        Err(Ok(Error::Unauthorized))
+    );
+}
+
+#[test]
+fn resolutions_outside_the_milestone_amount_are_rejected_for_everyone() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    s.escrow.raise_dispute(&id, &0, &s.client);
+    for caller in [&s.client, &s.freelancer, &s.arbiter] {
+        for bad in [-1i128, i128::MIN, 101, i128::MAX] {
+            assert_eq!(
+                s.escrow.try_resolve_dispute(&id, &0, caller, &bad),
+                Err(Ok(Error::InvalidResolution)),
+                "{bad}"
+            );
+        }
+    }
+    // Nothing moved, and the dispute is still open.
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Disputed
+    );
+    assert_eq!(s.escrow.get_escrow(&id).released_amount, 0);
+    // The arbiter's extremes are both allowed.
+    s.escrow.resolve_dispute(&id, &0, &s.arbiter, &0);
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+}
+
+#[test]
+fn storage_rent_is_extended_whenever_an_escrow_is_touched() {
+    use crate::storage::{BUMP_AMOUNT, BUMP_THRESHOLD};
+    use soroban_sdk::testutils::storage::Persistent as _;
+    let s = setup();
+    let id = create_500(&s);
+    let ttl = |key: DataKey| {
+        s.env.as_contract(&s.escrow.address, || {
+            s.env.storage().persistent().get_ttl(&key)
+        })
+    };
+
+    assert_eq!(ttl(DataKey::Escrow(id)), BUMP_AMOUNT);
+
+    // Let it age past the point where the next touch must extend it.
+    let aged = BUMP_AMOUNT - BUMP_THRESHOLD + 1;
+    s.env.ledger().with_mut(|l| l.sequence_number += aged);
+    assert!(ttl(DataKey::Escrow(id)) < BUMP_THRESHOLD);
+
+    // A plain read renews it, and so does a state change.
+    s.escrow.get_escrow(&id);
+    assert_eq!(ttl(DataKey::Escrow(id)), BUMP_AMOUNT);
+    s.env.ledger().with_mut(|l| l.sequence_number += aged);
+    s.escrow.fund_escrow(&id);
+    assert_eq!(ttl(DataKey::Escrow(id)), BUMP_AMOUNT);
+
+    // The allowlist entry is renewed whenever a create checks it.
+    let token_key = DataKey::AllowedToken(s.token.address.clone());
+    s.env.ledger().with_mut(|l| l.sequence_number += aged);
+    assert!(ttl(token_key.clone()) < BUMP_THRESHOLD);
+    create_500(&s);
+    assert_eq!(ttl(token_key), BUMP_AMOUNT);
+}
