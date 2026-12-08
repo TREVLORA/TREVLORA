@@ -45,7 +45,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             </a>
             <Header />
             <main id="main" tabIndex={-1} className="mx-auto w-full max-w-6xl flex-1 px-4 py-8 outline-none">{children}</main>
-            <footer className="border-t border-slate-200 py-6 text-center text-xs text-slate-500">
+            <footer className="border-t border-slate-200 px-4 py-6 text-center text-xs text-slate-500">
               Trevlora is open source (Apache-2.0). Testnet only, unaudited. Do not use real funds.
             </footer>
           </WalletProvider>
