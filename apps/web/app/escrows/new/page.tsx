@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
 import { useWallet } from "@/lib/wallet";
@@ -32,7 +32,12 @@ function NewEscrowForm({ address }: { address: string }) {
   const router = useRouter();
   const { trevlora, docs } = useWallet();
   const toast = useToast();
-  const { run, pending } = useAction();
+  const { run } = useAction();
+  const formRef = useRef<HTMLFormElement>(null);
+  // Covers the whole submit: creating on-chain AND saving the terms, which waits for a second wallet signature.
+  const [submitting, setSubmitting] = useState(false);
+  // Bumped on each failed attempt, so the first invalid field can be brought into view.
+  const [attempt, setAttempt] = useState(0);
 
   const [freelancer, setFreelancer] = useState("");
   const [token, setToken] = useState(TOKENS[1].id);
@@ -45,6 +50,13 @@ function NewEscrowForm({ address }: { address: string }) {
     { title: "Final delivery", amount: "200", deadline: "" },
   ]);
   const [touched, setTouched] = useState(false);
+
+  useEffect(() => {
+    if (attempt === 0) return;
+    const first = formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    first?.scrollIntoView({ block: "center" });
+    first?.focus({ preventScroll: true });
+  }, [attempt]);
 
   const errors = useMemo(
     () =>
@@ -66,38 +78,50 @@ function NewEscrowForm({ address }: { address: string }) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (submitting) return; // a second tap must not create a second escrow
     setTouched(true);
-    if (!valid) return;
-    const created = await run("create", "Escrow created. Fund it to start the work.", () =>
-      trevlora.createEscrow({
-        freelancer: freelancer.trim(),
-        token,
-        arbiter: arbiter.trim() || undefined,
-        reviewPeriod: Number(reviewDays) * 86_400,
-        terms,
-        milestones: milestones.map((m) => ({
-          title: m.title.trim(),
-          amount: m.amount,
-          // End of the chosen day, local time.
-          deadline: m.deadline ? new Date(`${m.deadline}T23:59:59`) : undefined,
-        })),
-      }),
-    );
-    if (created) {
-      const id = created.value;
-      // Keep a local copy first, so the upload can be retried from the escrow page.
-      localStorage.setItem(termsKey(id), terms);
-      try {
-        await docs?.uploadTerms(id, terms);
-      } catch (e) {
-        toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
+    if (!valid) {
+      setAttempt((a) => a + 1);
+      return;
+    }
+    setSubmitting(true);
+    let leaving = false;
+    try {
+      const created = await run("create", "Escrow created. Fund it to start the work.", () =>
+        trevlora.createEscrow({
+          freelancer: freelancer.trim(),
+          token,
+          arbiter: arbiter.trim() || undefined,
+          reviewPeriod: Number(reviewDays) * 86_400,
+          terms,
+          milestones: milestones.map((m) => ({
+            title: m.title.trim(),
+            amount: m.amount,
+            // End of the chosen day, local time.
+            deadline: m.deadline ? new Date(`${m.deadline}T23:59:59`) : undefined,
+          })),
+        }),
+      );
+      if (created) {
+        const id = created.value;
+        // Keep a local copy first, so the upload can be retried from the escrow page.
+        localStorage.setItem(termsKey(id), terms);
+        try {
+          await docs?.uploadTerms(id, terms);
+        } catch (e) {
+          toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
+        }
+        leaving = true;
+        router.push(`/escrows/${id}`);
       }
-      router.push(`/escrows/${id}`);
+    } finally {
+      // Stay busy while navigating away, so the button doesn't flash back to ready.
+      if (!leaving) setSubmitting(false);
     }
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-3xl space-y-6" noValidate>
+    <form ref={formRef} onSubmit={submit} className="mx-auto max-w-3xl space-y-6" noValidate>
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">New escrow</h1>
         <p className="text-sm text-slate-600">
@@ -108,14 +132,14 @@ function NewEscrowForm({ address }: { address: string }) {
       <Card className="space-y-4">
         <h2 className="font-medium">Parties</h2>
         <Field label="Freelancer address" error={show("freelancer")} hint="The account that will receive payment.">
-          <Input value={freelancer} onChange={(e) => setFreelancer(e.target.value)} placeholder="G…" className="font-mono" />
+          <Input value={freelancer} onChange={(e) => setFreelancer(e.target.value)} placeholder="G…" className="font-mono" aria-invalid={!!show("freelancer")} />
         </Field>
         <Field
           label="Arbiter (optional)"
           error={show("arbiter")}
           hint="A neutral third party you both trust. Only an arbiter can split a disputed milestone. Without one, a dispute is settled when either side concedes."
         >
-          <Input value={arbiter} onChange={(e) => setArbiter(e.target.value)} placeholder="G… (leave empty for none)" className="font-mono" />
+          <Input value={arbiter} onChange={(e) => setArbiter(e.target.value)} placeholder="G… (leave empty for none)" className="font-mono" aria-invalid={!!show("arbiter")} />
         </Field>
       </Card>
 
@@ -151,7 +175,7 @@ function NewEscrowForm({ address }: { address: string }) {
           error={show("terms")}
           hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint goes on-chain. The full text is stored privately where only you, the freelancer and any arbiter can read it, and each of you can check it against the fingerprint."
         >
-          <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" />
+          <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" aria-invalid={!!show("terms")} />
         </Field>
       </Card>
 
@@ -167,13 +191,13 @@ function NewEscrowForm({ address }: { address: string }) {
           {milestones.map((m, i) => (
             <li key={i} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_8rem_10rem_auto] sm:items-start">
               <Field label={`${i + 1}. Title`} error={show(`m${i}title`)}>
-                <Input value={m.title} onChange={(e) => update(i, { title: e.target.value })} />
+                <Input value={m.title} onChange={(e) => update(i, { title: e.target.value })} aria-invalid={!!show(`m${i}title`)} />
               </Field>
               <Field label={`Amount (${symbol})`} error={show(`m${i}amount`)}>
-                <Input value={m.amount} onChange={(e) => update(i, { amount: e.target.value })} inputMode="decimal" className="tabular-nums" />
+                <Input value={m.amount} onChange={(e) => update(i, { amount: e.target.value })} inputMode="decimal" className="tabular-nums" aria-invalid={!!show(`m${i}amount`)} />
               </Field>
               <Field label="Deadline" error={show(`m${i}deadline`)}>
-                <Input type="date" value={m.deadline} onChange={(e) => update(i, { deadline: e.target.value })} />
+                <Input type="date" value={m.deadline} onChange={(e) => update(i, { deadline: e.target.value })} aria-invalid={!!show(`m${i}deadline`)} />
               </Field>
               <Button
                 type="button"
@@ -204,7 +228,7 @@ function NewEscrowForm({ address }: { address: string }) {
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         {touched && !valid && <p className="text-sm text-rose-600">Fix the highlighted fields.</p>}
-        <Button type="submit" loading={pending === "create"} className="w-full px-5 sm:w-auto">
+        <Button type="submit" loading={submitting} className="w-full px-5 sm:w-auto">
           Create escrow
         </Button>
       </div>

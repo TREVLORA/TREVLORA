@@ -164,5 +164,34 @@ test.describe("on a phone", () => {
     expect(tops.page).toBeLessThanOrEqual(tops.screen);
     await context.close();
   });
+
+  test("creating an escrow: a mistake brings its field into view, and oversized text is refused", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+    await installFakeWallet(context, newAccount());
+    const page = await context.newPage();
+    await page.goto("/escrows/new");
+    const create = page.getByRole("button", { name: "Create escrow" });
+
+    // On a long phone form the error must not be left off-screen.
+    await create.click();
+    const first = page.getByPlaceholder("G…", { exact: true });
+    await expect(first).toBeFocused();
+    await expect(first).toHaveAttribute("aria-invalid", "true");
+    const box = await first.boundingBox();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(800);
+
+    // Text the document service or the contract would reject is refused before anything is signed.
+    await first.fill(newAccount().publicKey());
+    await page.locator("textarea").fill("y".repeat(50_001));
+    await create.click();
+    await expect(page.getByText(/limit is 50,000/)).toBeVisible();
+    await page.locator("textarea").fill("Fine terms.");
+    await page.getByLabel(/1\. Title/).fill("x".repeat(129));
+    await create.click();
+    await expect(page.getByText(/Keep it under 128 bytes/)).toBeVisible();
+    expect(page.url()).toMatch(/\/escrows\/new$/);
+    await context.close();
+  });
 });
 
