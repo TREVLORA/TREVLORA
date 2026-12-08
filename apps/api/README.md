@@ -42,7 +42,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `DATABASE_URL` | none (in-memory PGlite) | PostgreSQL connection string. Required in production, at least 32 characters |
 | `TOKEN_SECRET` | random per start | Long random string. Signs session tokens, and the sign-in key is derived from it. Required in production |
 | `SERVER_SECRET` | derived from `TOKEN_SECRET` | Optional Stellar secret key (`S...`) to use as the sign-in key instead. Needs no funds |
-| `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost` | The API's host name, bound into sign-in challenges |
+| `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost`. Required in production | The API's host name, bound into sign-in challenges |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS origins |
 | `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract |
 | `DB_POOL_MAX` | `10` | Most PostgreSQL connections held open |

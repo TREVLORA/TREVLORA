@@ -64,7 +64,7 @@ describe("sessions and secrets", () => {
     expect(loadConfig({ TOKEN_TTL: "60" }).auth.tokenTtl).toBe(60);
   });
   it("refuses a short TOKEN_SECRET in production but not in development", () => {
-    const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://x" };
+    const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://x", HOME_DOMAIN: "api.example.com" };
     expect(() => loadConfig({ ...prod, TOKEN_SECRET: "s".repeat(31) })).toThrow(/at least 32 characters/);
     expect(() => loadConfig({ ...prod, TOKEN_SECRET: "s".repeat(32) })).not.toThrow();
     expect(() => loadConfig({ TOKEN_SECRET: "short" })).not.toThrow();
@@ -80,8 +80,15 @@ describe("sessions and secrets", () => {
     const c = loadConfig({ TOKEN_SECRET: "s", SERVER_SECRET: kp.secret() });
     expect(c.auth.serverKeypair.publicKey()).toBe(kp.publicKey());
   });
-  it("accepts production settings when both required variables exist", () => {
-    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s".repeat(32) })).not.toThrow();
+  it("accepts production settings when the required variables exist", () => {
+    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s".repeat(32), HOME_DOMAIN: "api.example.com" })).not.toThrow();
+  });
+
+  it("requires a host name in production, from HOME_DOMAIN or Render", () => {
+    const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s".repeat(32) };
+    expect(() => loadConfig(prod)).toThrow(/HOME_DOMAIN/);
+    expect(loadConfig({ ...prod, RENDER_EXTERNAL_HOSTNAME: "trevlora-api.onrender.com" }).auth.homeDomain).toBe("trevlora-api.onrender.com");
+    expect(loadConfig({ ...prod, HOME_DOMAIN: "api.example.com" }).auth.homeDomain).toBe("api.example.com");
   });
 });
 

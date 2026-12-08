@@ -23,6 +23,10 @@ export function loadConfig(env = process.env) {
   if (production && (!env.DATABASE_URL || !env.TOKEN_SECRET)) {
     throw new Error("In production set DATABASE_URL and TOKEN_SECRET (a long random string)");
   }
+  // The wallet shows this name when asked to sign in, and sign-in challenges are bound to it.
+  if (production && !env.HOME_DOMAIN && !env.RENDER_EXTERNAL_HOSTNAME) {
+    throw new Error("In production set HOME_DOMAIN to the host name this API is served from (for example api.example.com)");
+  }
   if (production && env.TOKEN_SECRET!.length < MIN_PRODUCTION_SECRET) {
     throw new Error(`TOKEN_SECRET must be at least ${MIN_PRODUCTION_SECRET} characters in production. Try: openssl rand -hex 32`);
   }

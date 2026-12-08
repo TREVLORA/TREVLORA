@@ -20,6 +20,10 @@ services:
           property: connectionString
       - key: TOKEN_SECRET
         generateValue: true
+      # Render serves the API behind its own proxy. Without this every caller looks like the
+      # same address, and the per-IP sign-in limit would be shared by all users.
+      - key: TRUST_PROXY
+        value: "true"
       - key: TREVLORA_CONTRACT_ID
         value: CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF
       # Set this to your web app's URL (for example https://trevlora.vercel.app) after deploying it.

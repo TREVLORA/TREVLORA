@@ -49,7 +49,8 @@ On the API service, set `ALLOWED_ORIGINS` to the web app's URL (for example `htt
 - **Free tiers.** Free web services often sleep when idle (the first request is slow), and free databases may be limited or expire. Check your host's current terms before relying on them, and use a paid database for anything you care about.
 - **Backups.** The document service holds the only copy of the agreement text and delivery links. Back up its database. If it's lost, escrow state and funds are safe on-chain, but parties can't read the text again until it's re-uploaded.
 - **Mainnet.** Don't. The contract hasn't been independently audited. See [security.md](security.md).
-- **Rate limiting.** The API limits sign-in per IP and uploads per wallet, tunable with `AUTH_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` and `RATE_LIMIT_WINDOW`. The counters are in memory, per process, so for several instances or stricter limits add a gateway too. Behind a proxy, set `TRUST_PROXY=true` so limits apply to the real client IP.
+- **Rate limiting.** The API limits sign-in per IP and uploads per wallet, tunable with `AUTH_RATE_LIMIT`, `UPLOAD_RATE_LIMIT` and `RATE_LIMIT_WINDOW`. The counters are in memory, per process, so for several instances or stricter limits add a gateway too. Behind a proxy, set `TRUST_PROXY=true` so limits apply to the real client IP. The Render blueprint sets it, because Render serves the API behind its own proxy. Without it every caller looks like one address and the sign-in limit is shared by all users. Set it only when a proxy you control sits in front, since the address is read from `X-Forwarded-For`.
+- **Host name.** In production the API needs `HOME_DOMAIN` (the host it is served from, for example `api.example.com`). Sign-in challenges are bound to it and wallets show it when asking for a signature. On Render it is filled in from `RENDER_EXTERNAL_HOSTNAME`.
 
 ## Running everything with Docker
 
