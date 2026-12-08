@@ -166,7 +166,7 @@ The escrow contract is deployed on Stellar Testnet:
 
 [`CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF`](https://stellar.expert/explorer/testnet/contract/CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF)
 
-A complete $500 escrow (three milestones) run on it, every step verifiable:
+A complete $500 escrow (three milestones) was run on an earlier Testnet deployment of the contract, before the latest redeploy. Every step is still verifiable on the explorer. The current contract starts empty, and the contract has changed since then, so see the [changelog](CHANGELOG.md) for what is different:
 
 | Step | Transaction |
 |---|---|
@@ -179,7 +179,7 @@ A complete $500 escrow (three milestones) run on it, every step verifiable:
 
 ## 🚀 Quick start
 
-**Requirements:** Node 20+, pnpm. To work on the contract you also need Rust (with the `wasm32v1-none` target) and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) v30+.
+**Requirements:** Node 22+, pnpm. To work on the contract you also need Rust (with the `wasm32v1-none` target) and the [Stellar CLI](https://developers.stellar.org/docs/tools/cli) v30+.
 
 ```bash
 git clone https://github.com/TREVLORA/TREVLORA.git && cd TREVLORA
@@ -347,10 +347,11 @@ docs/                Architecture, contract reference, security model, integrati
 - **Funds can only ever go to the escrow's client or freelancer.** One internal function does every payout and refuses anything above the escrow's remaining balance.
 - **Accounting invariant:** for every escrow, `funded = released + refunded + remaining`, and the contract's balance equals the sum of all `remaining`. A randomized test checks this over hundreds of action sequences.
 - **No upgrade path.** Its rules can't be changed under existing escrows.
+- **Tested beyond the happy path.** 62 contract tests cover every function's required signer, wrong-state calls, boundaries and storage rent. Several were checked by deliberately breaking the contract to confirm they fail.
 - **Documents are verifiable, not trusted.** The document service rejects any upload whose SHA-256 doesn't match the on-chain hash, and browsers re-hash what they receive.
 - **The document service is rate limited.** Sign-in is limited per IP address and uploads per wallet. The limits are in memory, so each API process enforces its own.
 
-Known limitations, such as client inactivity and the fact that stored documents are not end-to-end encrypted, are listed honestly in **[docs/security.md](docs/security.md)**. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+A [self-review](docs/self-review.md) of the contract and the document service lists 12 findings, 10 of them fixed and the rest design trade-offs. It is **not** an independent audit. Known limitations, such as client inactivity and the fact that stored documents are not end-to-end encrypted, are listed honestly in **[docs/security.md](docs/security.md)**. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## ☁️ Deploy your own
 
@@ -374,6 +375,8 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [Deployment](docs/deployment.md) | Hosting the API and web app |
 | [FAQ](docs/faq.md) and [glossary](docs/glossary.md) | Short answers and the terms we use |
 | [Audit readiness](docs/audit-readiness.md) | Where each security property lives in the code and tests |
+| [Self-review](docs/self-review.md) | Our own review of the contract and document service, with findings |
+| [Changelog](CHANGELOG.md) | What changed, including breaking contract changes |
 | [All documentation](docs/README.md) | The full index |
 
 ## 🗺️ Roadmap
@@ -385,6 +388,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Document service with wallet sign-in and on-chain hash checks
 - [x] Testnet deployment and an end-to-end example
 - [x] Review period with auto-approval when a client goes silent
+- [x] Self-review of the contract and document service, with the findings fixed or documented ([docs/self-review.md](docs/self-review.md))
 - [ ] Event indexer and history API (RPC keeps about 7 days of events)
 - [ ] Optional end-to-end encryption for stored documents
 - [x] Reusable React components (`@trevlora/ui`)
