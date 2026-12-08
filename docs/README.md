@@ -34,6 +34,8 @@ Start with the section that matches what you want to do.
 |---|---|
 | [Security model](security.md) | Trust assumptions, enforced rules and known limitations |
 | [Audit readiness](audit-readiness.md) | Where each security property lives in the code and tests |
+| [Reviews](reviews/contract-review.md) | Contract, SDK, document service and front-end reviews: [contract](reviews/contract-review.md), [SDK](reviews/sdk-review.md), [API](reviews/api-audit.md), [front end](reviews/frontend-review.md) |
+| [Implementation backlog](backlog.md) | The prioritized work the reviews produced |
 | [Self-review](self-review.md) | Findings from our own review of the contract (not an audit) |
 | [Security policy](../SECURITY.md) | How to report a vulnerability |
 
