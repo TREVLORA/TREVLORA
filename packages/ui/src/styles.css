@@ -12,6 +12,7 @@
 .tv-badge {
   display: inline-flex;
   align-items: center;
+  white-space: nowrap;
   border-radius: 9999px;
   padding: 0.125rem 0.5rem;
   font-size: 0.75rem;

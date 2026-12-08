@@ -143,5 +143,26 @@ test.describe("on a phone", () => {
     expect(widths[0]).toBeLessThanOrEqual(widths[1]);
     await context.close();
   });
+
+  test("the dashboard keeps its tiles in two columns and its filter tabs on one row", async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+    await installFakeWallet(context, newAccount());
+    const page = await context.newPage();
+    await page.goto("/");
+    await expect(page.getByText("No escrows yet")).toBeVisible({ timeout: 30_000 });
+
+    const tops = await page.evaluate(() => ({
+      tiles: [...document.querySelectorAll("main .grid > *")].slice(0, 4).map((e) => Math.round(e.getBoundingClientRect().top)),
+      tabs: [...document.querySelectorAll("[role=tab]")].map((e) => Math.round(e.getBoundingClientRect().top)),
+      page: document.documentElement.scrollWidth,
+      screen: document.documentElement.clientWidth,
+    }));
+    expect(tops.tiles[0]).toBe(tops.tiles[1]); // two tiles per row, not four stacked rows
+    expect(tops.tiles[2]).toBeGreaterThan(tops.tiles[0]);
+    expect(new Set(tops.tabs).size).toBe(1); // every tab on the same line, none wrapped
+    expect(tops.tabs).toHaveLength(5);
+    expect(tops.page).toBeLessThanOrEqual(tops.screen);
+    await context.close();
+  });
 });
 

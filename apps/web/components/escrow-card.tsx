@@ -18,10 +18,12 @@ export function EscrowCard({ escrow, address }: { escrow: EscrowView; address: s
       className="block rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-emerald-300 hover:shadow"
     >
       <div className="flex items-start justify-between gap-3">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs text-slate-500">
-            #{escrow.id.toString()} · You are the {role.toLowerCase()} · with{" "}
-            <span className="font-mono">{shortAddress(counterparty)}</span>
+            #{escrow.id.toString()} · You are the {role.toLowerCase()}
+          </p>
+          <p className="text-xs text-slate-500">
+            with <span className="whitespace-nowrap font-mono">{shortAddress(counterparty)}</span>
           </p>
           <p className="mt-1 text-lg font-semibold tabular-nums">
             {escrow.totalAmount} <span className="text-sm font-medium text-slate-500">{symbol}</span>

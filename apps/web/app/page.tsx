@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EscrowView } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
 import { tokenSymbol } from "@/lib/config";
-import { hasDispute, pendingActions } from "@/lib/escrow-logic";
+import { DASHBOARD_FILTERS, filterCounts, hasDispute, matchesFilter, pendingActions, sortForDashboard, type DashboardFilter } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
 import { Reveal } from "@/components/reveal";
 import { FaqSection, HowItWorks, RecentEscrows, RolesSection, SilentClientSection } from "@/components/landing";
@@ -72,14 +72,11 @@ function Landing() {
   );
 }
 
-const filters = ["All", "Needs action", "In progress", "Disputes", "Closed"] as const;
-type Filter = (typeof filters)[number];
-
 function Dashboard({ address }: { address: string }) {
   const { trevlora } = useWallet();
   const [escrows, setEscrows] = useState<EscrowView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [filter, setFilter] = useState<Filter>("All");
+  const [filter, setFilter] = useState<DashboardFilter>("All");
 
   const [version, setVersion] = useState(0);
   const load = useCallback(() => setVersion((v) => v + 1), []);
@@ -99,23 +96,11 @@ function Dashboard({ address }: { address: string }) {
     };
   }, [trevlora, address, version]);
 
-  const shown = useMemo(() => {
-    if (!escrows) return [];
-    return escrows.filter((e) => {
-      switch (filter) {
-        case "Needs action":
-          return pendingActions(e, address).length > 0;
-        case "In progress":
-          return e.status === "Funded" || e.status === "Created";
-        case "Disputes":
-          return hasDispute(e);
-        case "Closed":
-          return e.status === "Completed" || e.status === "Cancelled";
-        default:
-          return true;
-      }
-    });
-  }, [escrows, filter, address]);
+  const shown = useMemo(
+    () => sortForDashboard((escrows ?? []).filter((e) => matchesFilter(e, filter, address)), address),
+    [escrows, filter, address],
+  );
+  const counts = useMemo(() => filterCounts(escrows ?? [], address), [escrows, address]);
 
   const stats = useMemo(() => {
     const locked = new Map<string, number>();
@@ -148,24 +133,28 @@ function Dashboard({ address }: { address: string }) {
         </div>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Locked in escrow" value={stats.lockedText} />
-        <Stat label="Needs your action" value={stats.actions} highlight={stats.actions > 0} />
-        <Stat label="Open disputes" value={stats.disputes} />
+        <Stat label="Needs your action" value={stats.actions} highlight={stats.actions > 0} onClick={() => setFilter("Needs action")} />
+        <Stat label="Open disputes" value={stats.disputes} onClick={() => setFilter("Disputes")} />
         <Stat label="Completed" value={stats.completed} />
       </div>
 
-      <div className="flex flex-wrap gap-1 border-b border-slate-200">
-        {filters.map((f) => (
+      {/* One row that scrolls sideways on a phone, instead of wrapping onto a second line. */}
+      <div role="tablist" aria-label="Filter escrows" className="-mx-4 flex gap-1 overflow-x-auto border-b border-slate-200 px-4 sm:mx-0 sm:px-0">
+        {DASHBOARD_FILTERS.map((f) => (
           <button
             key={f}
+            role="tab"
+            aria-selected={filter === f}
             onClick={() => setFilter(f)}
             className={cx(
-              "-mb-px flex min-h-11 items-center border-b-2 px-3 text-sm sm:min-h-0 sm:py-2",
+              "-mb-px flex min-h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm sm:min-h-0 sm:py-2",
               filter === f ? "border-emerald-600 font-medium text-slate-900" : "border-transparent text-slate-500 hover:text-slate-800",
             )}
           >
             {f}
+            {escrows !== null && <span className="text-xs tabular-nums text-slate-400">{counts[f]}</span>}
           </button>
         ))}
       </div>
@@ -206,11 +195,20 @@ function Dashboard({ address }: { address: string }) {
   );
 }
 
-function Stat({ label, value, highlight }: { label: string; value: React.ReactNode; highlight?: boolean }) {
-  return (
-    <div className={cx("rounded-xl border bg-white p-4", highlight ? "border-amber-300" : "border-slate-200")}>
+function Stat({ label, value, highlight, onClick }: { label: string; value: React.ReactNode; highlight?: boolean; onClick?: () => void }) {
+  const className = cx("rounded-xl border bg-white p-4 text-left", highlight ? "border-amber-300" : "border-slate-200");
+  const body = (
+    <>
       <p className="text-xs text-slate-500">{label}</p>
       <p className="mt-1 text-xl font-semibold tabular-nums">{value}</p>
-    </div>
+    </>
+  );
+  // A tile that can filter the list is a button, so keyboard and screen reader users get it too.
+  return onClick ? (
+    <button type="button" onClick={onClick} className={cx(className, "transition-colors hover:border-emerald-300")}>
+      {body}
+    </button>
+  ) : (
+    <div className={className}>{body}</div>
   );
 }
