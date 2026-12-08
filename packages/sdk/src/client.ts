@@ -111,6 +111,11 @@ export interface TxResult<T = void> {
 export class Trevlora {
   readonly network: NetworkConfig;
   readonly contract: EscrowContract;
+  /**
+   * Used for views. It has no account attached, so reading works for a wallet that does not exist
+   * on the network yet (a fresh Testnet account is not funded until Friendbot funds it).
+   */
+  private readonly reader: EscrowContract;
   readonly contractId: string;
   readonly rpc: rpc.Server;
   private readonly decimals: number;
@@ -130,6 +135,14 @@ export class Trevlora {
       signTransaction: opts.signTransaction,
       allowHttp: opts.allowHttp,
     });
+    this.reader = opts.publicKey
+      ? new EscrowContract({
+          contractId: opts.contractId,
+          rpcUrl: this.network.rpcUrl,
+          networkPassphrase: this.network.networkPassphrase,
+          allowHttp: opts.allowHttp,
+        })
+      : this.contract;
   }
 
   // ---------------------------------------------------------------- writes
@@ -237,14 +250,14 @@ export class Trevlora {
   // ----------------------------------------------------------------- reads
 
   async getEscrow(escrowId: bigint | number): Promise<EscrowView> {
-    const tx = await this.contract.get_escrow({ escrow_id: BigInt(escrowId) });
+    const tx = await this.reader.get_escrow({ escrow_id: BigInt(escrowId) });
     const res = tx.result;
     if (res.isErr()) throw this.toError(res.unwrapErr());
     return this.view(res.unwrap());
   }
 
   async escrowCount(): Promise<number> {
-    return Number((await this.contract.escrow_count()).result);
+    return Number((await this.reader.escrow_count()).result);
   }
 
   /**
@@ -281,7 +294,7 @@ export class Trevlora {
   }
 
   async isTokenAllowed(token: string): Promise<boolean> {
-    return (await this.contract.is_token_allowed({ token })).result;
+    return (await this.reader.is_token_allowed({ token })).result;
   }
 
   // -------------------------------------------------------------- internal

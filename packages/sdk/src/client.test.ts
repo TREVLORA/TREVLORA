@@ -33,6 +33,7 @@ const err = (message: string) => ({ result: { isErr: () => true, unwrap: () => u
 function client(stub: Record<string, unknown>) {
   const t = new Trevlora({ contractId: CONTRACT, publicKey: CLIENT });
   Object.assign(t.contract as any, stub);
+  Object.assign((t as any).reader, stub); // views go through the reader
   return t;
 }
 
@@ -54,6 +55,19 @@ describe("getEscrow", () => {
     expect(e.milestones[1]).toMatchObject({
       index: 1, amount: "200", deadline: new Date(1_900_000_000_000), status: "Pending", submission: null, submittedAt: null,
     });
+  });
+});
+
+describe("reading without an account", () => {
+  it("does not attach the connected wallet to reads, so an unfunded account can still list escrows", () => {
+    const t = new Trevlora({ contractId: CONTRACT, publicKey: CLIENT });
+    expect((t.contract as any).options.publicKey).toBe(CLIENT); // writes are signed by the wallet
+    expect((t as any).reader.options.publicKey).toBeUndefined(); // views need no account
+  });
+
+  it("reuses one client when no wallet is connected", () => {
+    const t = new Trevlora({ contractId: CONTRACT });
+    expect((t as any).reader).toBe(t.contract);
   });
 });
 
