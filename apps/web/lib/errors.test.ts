@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { TrevloraError } from "@trevlora/sdk";
-import { errorText, explainError, kindOf, MESSAGES } from "./errors";
+import { errorText, explainError, isStaleState, kindOf, MESSAGES } from "./errors";
 
 const wrapped = (message: string) => new TrevloraError("TransactionFailed", message, { message });
 
@@ -70,5 +70,20 @@ describe("explainError", () => {
     const fetcher = vi.fn();
     expect(await explainError(wrapped("User declined"), "https://rpc.test", fetcher as never)).toBe(MESSAGES.cancelled);
     expect(fetcher).not.toHaveBeenCalled();
+  });
+});
+
+describe("isStaleState", () => {
+  it("flags the errors that mean the page showed old state", () => {
+    for (const code of ["SubmissionMismatch", "InvalidMilestoneState", "InvalidEscrowState"] as const) {
+      expect(isStaleState(new TrevloraError(code, "x")), code).toBe(true);
+    }
+  });
+
+  it("leaves everything else alone", () => {
+    expect(isStaleState(new TrevloraError("Unauthorized", "x"))).toBe(false);
+    expect(isStaleState(new TrevloraError("TransactionFailed", "x"))).toBe(false);
+    expect(isStaleState(new Error("SubmissionMismatch"))).toBe(false);
+    expect(isStaleState(undefined)).toBe(false);
   });
 });

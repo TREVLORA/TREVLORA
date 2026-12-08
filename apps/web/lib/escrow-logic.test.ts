@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EscrowDocuments, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import type { EscrowDocuments, EscrowEvent, EscrowView, MilestoneView } from "@trevlora/sdk";
+import { changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -305,5 +305,40 @@ describe("dashboard filters and order", () => {
   it("counts each filter", () => {
     expect(filterCounts(all, CLIENT)).toEqual({ All: 6, "Needs action": 3, "In progress": 5, Disputes: 1, Closed: 1 });
     expect(filterCounts([], CLIENT)).toEqual({ All: 0, "Needs action": 0, "In progress": 0, Disputes: 0, Closed: 0 });
+  });
+});
+
+describe("changesRequested", () => {
+  const ev = (type: EscrowEvent["type"], milestone: number): EscrowEvent =>
+    ({ type, escrowId: 1n, data: { milestone }, ledger: 1, at: T0, txHash: "t", id: type + milestone }) as EscrowEvent;
+  const pending = ms({ index: 1, status: "Pending", submission: null });
+  const docsWith = (milestone: number): EscrowDocuments => ({
+    terms: null,
+    deliveries: [{ milestone, hash: "ab", content: "work", createdAt: "", current: false }],
+  });
+
+  it("is true when the latest event for the milestone is a rejection", () => {
+    expect(changesRequested(pending, [ev("milestone_submitted", 1), ev("submission_rejected", 1)], null)).toBe(true);
+  });
+
+  it("is false once the freelancer has submitted again", () => {
+    expect(changesRequested(pending, [ev("milestone_submitted", 1), ev("submission_rejected", 1), ev("milestone_submitted", 1)], null)).toBe(false);
+  });
+
+  it("ignores other milestones' events", () => {
+    expect(changesRequested(pending, [ev("submission_rejected", 0)], null)).toBe(false);
+  });
+
+  it("falls back to a stored delivery when old events have aged out of RPC", () => {
+    expect(changesRequested(pending, [], docsWith(1))).toBe(true);
+    expect(changesRequested(pending, null, docsWith(1))).toBe(true);
+    expect(changesRequested(pending, [], docsWith(2))).toBe(false); // another milestone's delivery
+  });
+
+  it("is false for a milestone nobody has delivered, or one that has a submission", () => {
+    expect(changesRequested(pending, [], null)).toBe(false);
+    expect(changesRequested(pending, [], { terms: null, deliveries: [] })).toBe(false);
+    expect(changesRequested(ms({ index: 1, status: "Submitted", submission: "ab" }), [ev("submission_rejected", 1)], null)).toBe(false);
+    expect(changesRequested(ms({ index: 1, status: "Disputed" }), [ev("submission_rejected", 1)], null)).toBe(false);
   });
 });

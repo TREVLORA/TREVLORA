@@ -66,3 +66,10 @@ export async function explainError(e: unknown, rpcUrl: string, fetcher: typeof f
     return MESSAGES.network;
   }
 }
+
+/** Failures that mean the page was showing old state, so it should refresh itself. */
+const STALE_CODES = new Set(["SubmissionMismatch", "InvalidMilestoneState", "InvalidEscrowState"]);
+
+export function isStaleState(e: unknown): boolean {
+  return e instanceof TrevloraError && STALE_CODES.has(e.code);
+}

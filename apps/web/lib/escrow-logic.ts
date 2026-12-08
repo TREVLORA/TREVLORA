@@ -1,4 +1,4 @@
-import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 
 export type Role = "client" | "freelancer" | "arbiter" | "viewer";
 
@@ -167,4 +167,20 @@ export function sortForDashboard(escrows: EscrowView[], address: string | null):
     return 2;
   };
   return [...escrows].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}
+
+/**
+ * Whether the client sent this milestone back for changes and the freelancer hasn't resubmitted.
+ * The contract clears the submission on rejection, so a rejected milestone looks just like one
+ * nobody has delivered. Recent events say it directly. Failing that, a stored delivery for a
+ * milestone that has no current submission can only mean the last one was rejected.
+ */
+export function changesRequested(m: MilestoneView, events: EscrowEvent[] | null, documents: EscrowDocuments | null): boolean {
+  if (m.status !== "Pending" || m.submission) return false;
+  const history = (events ?? []).filter(
+    (e) => (e.type === "milestone_submitted" || e.type === "submission_rejected") && (e.data as { milestone?: number }).milestone === m.index,
+  );
+  const last = history[history.length - 1]; // events are oldest first
+  if (last) return last.type === "submission_rejected";
+  return !!documents?.deliveries.some((d) => d.milestone === m.index);
 }
