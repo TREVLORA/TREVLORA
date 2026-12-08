@@ -14,9 +14,11 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 ### Security
 - Web: documents are now verified against the hash read from the contract, not one supplied by the document service.
 - API: request bodies are capped before being read, the last `X-Forwarded-For` entry is used behind a trusted proxy, and malformed numeric settings stop startup instead of disabling rate limits.
+- API: in production `TOKEN_SECRET` must be at least 32 characters, because it signs session tokens and derives the sign-in key.
 - Docs: [self-review](docs/self-review.md) of the contract and document handling (not an audit), with ten findings.
 
 ### Added
+- Tests for the CLI formatters, the API's chain reader and the documents table constraints.
 - Project health files: `NOTICE`, `SUPPORT.md`, a docs index, an expanded code of conduct and a fuller security policy (response targets, scope, safe harbour).
 - Docs: worked `curl` example in the API reference, more FAQ answers and glossary terms.
 - **Review period and auto-approval.** Clients can set a review period (up to 90 days) when creating an escrow. If they don't approve, reject or dispute a submission within it, the freelancer can call `claim_auto_approval` to be paid.
