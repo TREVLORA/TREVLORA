@@ -32,6 +32,7 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 - Mobile: a connected wallet's address no longer wraps onto two lines in the header (phones show the logo mark only), dashboard tabs and copy buttons are easier to tap, and Create escrow is full width.
 
 ### Added
+- Docs: function-by-function [contract review](docs/reviews/contract-review.md), [SDK review](docs/reviews/sdk-review.md), [document service audit](docs/reviews/api-audit.md) and [front-end review](docs/reviews/frontend-review.md), with a prioritized [implementation backlog](docs/backlog.md). Findings only: none of them is fixed yet.
 - Developer sandbox: `pnpm --filter @trevlora/example-sandbox start` creates funded Testnet accounts and seeds escrows that are submitted, disputed and unfunded. New [getting started guide](docs/getting-started.md). The document service now describes its endpoints at `GET /`.
 - Tests for the CLI formatters, the API's chain reader and the documents table constraints.
 - Contract tests for every function's required signer, the 20-milestone limit, disputes on settled milestones, out-of-range resolutions and storage rent.

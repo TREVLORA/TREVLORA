@@ -386,6 +386,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [Deployment](docs/deployment.md) | Hosting the API and web app |
 | [FAQ](docs/faq.md) and [glossary](docs/glossary.md) | Short answers and the terms we use |
 | [Audit readiness](docs/audit-readiness.md) | Where each security property lives in the code and tests |
+| [Reviews and backlog](docs/backlog.md) | Function-by-function contract, SDK, API and front-end reviews, and the prioritized work they produced |
 | [Self-review](docs/self-review.md) | Our own review of the contract and document service, with findings |
 | [Changelog](CHANGELOG.md) | What changed, including breaking contract changes |
 | [All documentation](docs/README.md) | The full index |
