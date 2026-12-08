@@ -63,6 +63,13 @@ describe("sessions and secrets", () => {
     expect(loadConfig({}).auth.tokenTtl).toBe(3600);
     expect(loadConfig({ TOKEN_TTL: "60" }).auth.tokenTtl).toBe(60);
   });
+  it("refuses a short TOKEN_SECRET in production but not in development", () => {
+    const prod = { NODE_ENV: "production", DATABASE_URL: "postgres://x" };
+    expect(() => loadConfig({ ...prod, TOKEN_SECRET: "s".repeat(31) })).toThrow(/at least 32 characters/);
+    expect(() => loadConfig({ ...prod, TOKEN_SECRET: "s".repeat(32) })).not.toThrow();
+    expect(() => loadConfig({ TOKEN_SECRET: "short" })).not.toThrow();
+  });
+
   it("marks secrets as ephemeral only without TOKEN_SECRET", () => {
     expect(loadConfig({}).ephemeralSecrets).toBe(true);
     expect(loadConfig({ TOKEN_SECRET: "s" }).ephemeralSecrets).toBe(false);
@@ -74,7 +81,7 @@ describe("sessions and secrets", () => {
     expect(c.auth.serverKeypair.publicKey()).toBe(kp.publicKey());
   });
   it("accepts production settings when both required variables exist", () => {
-    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s" })).not.toThrow();
+    expect(() => loadConfig({ NODE_ENV: "production", DATABASE_URL: "postgres://x", TOKEN_SECRET: "s".repeat(32) })).not.toThrow();
   });
 });
 

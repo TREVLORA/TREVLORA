@@ -3,6 +3,9 @@ import { Keypair } from "@stellar/stellar-sdk";
 import { TESTNET } from "@trevlora/sdk";
 import type { AuthConfig } from "./auth.js";
 
+/** A short secret makes session tokens and the derived sign-in key guessable. */
+export const MIN_PRODUCTION_SECRET = 32;
+
 const DEFAULT_CONTRACT = "CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX";
 
 /** Read a non-negative whole number from the environment. A typo must stop startup, not quietly switch a safeguard off. */
@@ -18,6 +21,9 @@ export function loadConfig(env = process.env) {
   const production = env.NODE_ENV === "production";
   if (production && (!env.DATABASE_URL || !env.TOKEN_SECRET)) {
     throw new Error("In production set DATABASE_URL and TOKEN_SECRET (a long random string)");
+  }
+  if (production && env.TOKEN_SECRET!.length < MIN_PRODUCTION_SECRET) {
+    throw new Error(`TOKEN_SECRET must be at least ${MIN_PRODUCTION_SECRET} characters in production. Try: openssl rand -hex 32`);
   }
   const tokenSecret = env.TOKEN_SECRET ?? randomBytes(32).toString("hex");
   // The sign-in key only signs challenges and holds no funds, so derive it from TOKEN_SECRET
