@@ -62,7 +62,11 @@ It is built as reusable infrastructure rather than another marketplace: the cont
 | 🕐 **Protection from silent clients** | A client can set a review period. If they neither respond nor dispute within it, the freelancer can claim payment. |
 | 🔍 **Verifiable on-chain** | Every step is a public Stellar transaction. Anyone can look up an escrow with no wallet. |
 | 📄 **Private terms and deliveries** | The agreement text and delivery links are stored off-chain, readable only by the parties, and checked against on-chain hashes so they can't be quietly altered. |
+| 🔁 **Clear change requests** | When a client asks for changes, both sides are told. The freelancer sees the request instead of an apparently empty milestone. If a delivery was replaced after review, the client's page reloads to show the new one. |
+| 🛡️ **Checked before you sign** | Terms over 50,000 bytes, milestone titles over 128 bytes and deliveries over 10,000 bytes are refused before anything is signed. Invalid fields are scrolled into view, and Create stays busy so it can't make duplicate escrows. |
+| 📋 **Dashboard sorted by urgency** | Escrows that need you come first, then disputes. Filter tabs show counts, and the summary tiles filter the list when tapped. |
 | 🌗 **Light and dark mode** | A header switch, defaulting to your system setting and remembered between visits. No flash of the wrong theme on load. |
+| 📱 **Phone friendly** | 44px touch targets, no sideways scrolling, and one sign-in banner per escrow. Browser tests fail if a phone layout breaks. |
 | 🧰 **Developer SDK** | A typed TypeScript client, generated from the contract so it can't drift. |
 | 👛 **Any Stellar wallet** | Freighter, xBull, Lobstr, Albedo and more via Stellar Wallets Kit. |
 
@@ -282,6 +286,8 @@ await trevlora.submitMilestone(escrowId, 0, "https://link-to-the-work");
 await trevlora.approveMilestone(escrowId, 0, reviewedSubmission); // the hash the client reviewed
 // ...or, if the client never responds within the review period:
 await trevlora.claimAutoApproval(escrowId, 0, submission);
+
+// Size limits are exported too: MAX_TITLE_BYTES, MAX_TERMS_BYTES, MAX_DELIVERY_BYTES, utf8Length()
 
 // Anyone: read live state and history
 const escrow = await trevlora.getEscrow(escrowId);
