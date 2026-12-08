@@ -15,6 +15,7 @@ Start with the section that matches what you want to do.
 
 | Document | What it covers |
 |---|---|
+| [Getting started](getting-started.md) | A sandbox with seeded escrows, then the SDK and document service in ten minutes |
 | [Integration guide](integration-guide.md) | Using the SDK in your own app |
 | [Contract reference](smart-contracts.md) | Functions, errors, storage and invariants |
 | [Events](events.md) | Contract events, their data and their ordering |

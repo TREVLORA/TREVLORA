@@ -214,6 +214,8 @@ pnpm --filter @trevlora/example-basic-escrow start
 ```
 
 Leave out `TREVLORA_API_URL` to skip the document service.
+
+Building an integration? `pnpm --filter @trevlora/example-sandbox start` creates funded accounts and seeds escrows in the submitted, disputed and unfunded states. See [Getting started](docs/getting-started.md).
 </details>
 
 <details>
@@ -333,7 +335,7 @@ packages/ui/         @trevlora/ui: React status badges, wallet button, milestone
 packages/cli/        @trevlora/cli: read-only command line inspector
 apps/web/            Next.js web app
 apps/api/            Document service: stores terms and deliveries, checked against on-chain hashes
-examples/            Runnable Testnet scripts: full flow and auto-approval
+examples/            Runnable Testnet scripts: full flow, auto-approval and a developer sandbox
 scripts/             Build, binding generation, Testnet deployment
 docs/                Architecture, contract reference, security model, integration guide, deployment
 ```
@@ -375,6 +377,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [Architecture](docs/architecture.md) | Components and design principles |
 | [Contract reference](docs/smart-contracts.md) | State machine, functions, events, errors, invariants |
 | [Security model](docs/security.md) | Trust assumptions, enforced rules, known limitations |
+| [Getting started](docs/getting-started.md) | A developer sandbox with seeded escrows, then the SDK in ten minutes |
 | [Integration guide](docs/integration-guide.md) | Using the SDK in your own app |
 | [Document service](apps/api/README.md) | Configuration and limitations |
 | [API reference](docs/api-reference.md) | HTTP endpoints, auth and error codes |
