@@ -1,4 +1,4 @@
-import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 
 export type Role = "client" | "freelancer" | "arbiter" | "viewer";
 
@@ -91,4 +91,27 @@ export function settlement(amount: string, input: string): Settlement {
 /** Half of `amount`, rounded down to the smallest unit, as a decimal string. */
 export function halfOf(amount: string): string {
   return fromBaseUnits(toBaseUnits(amount) / 2n);
+}
+
+/** Whether the text of the milestone's current delivery is loaded, so it is on screen. */
+export function deliveryShown(m: MilestoneView, documents: EscrowDocuments | null): boolean {
+  if (!m.submission) return false;
+  return !!documents?.deliveries.some((d) => d.milestone === m.index && d.hash === m.submission);
+}
+
+/**
+ * What someone is about to rule on without having had it on screen. A client who has not
+ * opened the delivery is about to pay for it. An arbiter should have read the agreement and
+ * the delivery. Empty when everything needed is shown, or there is nothing to read.
+ */
+export function unreadEvidence(m: MilestoneView, documents: EscrowDocuments | null, needsTerms: boolean): string[] {
+  const unread: string[] = [];
+  if (needsTerms && !documents?.terms) unread.push("the agreement terms");
+  if (m.submission && !deliveryShown(m, documents)) unread.push("the delivery");
+  return unread;
+}
+
+/** "the delivery", "the agreement terms and the delivery". */
+export function listItems(items: string[]): string {
+  return items.join(" and ");
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { EscrowView, MilestoneView } from "@trevlora/sdk";
-import { claimableAt, deadlinePassed, hasDispute, pendingActions, halfOf, percent, reviewPeriodLabel, roleOf, settlement, timeUntil } from "./escrow-logic";
+import type { EscrowDocuments, EscrowView, MilestoneView } from "@trevlora/sdk";
+import { claimableAt, deadlinePassed, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -197,5 +197,47 @@ describe("halfOf", () => {
     expect(halfOf("120")).toBe("60");
     expect(halfOf("0.0000001")).toBe("0");
     expect(halfOf("0.0000003")).toBe("0.0000001");
+  });
+});
+
+describe("unread evidence", () => {
+  const submitted = { index: 1, submission: "ab".repeat(32) } as MilestoneView;
+  const docs = (over: Partial<EscrowDocuments> = {}): EscrowDocuments => ({
+    terms: { hash: "t", content: "terms", createdAt: "" },
+    deliveries: [{ milestone: 1, hash: "ab".repeat(32), content: "work", createdAt: "", current: true }],
+    ...over,
+  });
+
+  it("is shown only when the current delivery's text is loaded", () => {
+    expect(deliveryShown(submitted, docs())).toBe(true);
+    expect(deliveryShown(submitted, null)).toBe(false); // not signed in yet
+    expect(deliveryShown(submitted, docs({ deliveries: [] }))).toBe(false); // freelancer never shared the text
+  });
+
+  it("ignores an older delivery or another milestone's", () => {
+    const old = { milestone: 1, hash: "cd".repeat(32), content: "old", createdAt: "", current: false };
+    const other = { milestone: 2, hash: "ab".repeat(32), content: "other", createdAt: "", current: true };
+    expect(deliveryShown(submitted, docs({ deliveries: [old, other] }))).toBe(false);
+  });
+
+  it("has nothing unread when everything is on screen", () => {
+    expect(unreadEvidence(submitted, docs(), true)).toEqual([]);
+  });
+
+  it("names what a signed-out person hasn't seen", () => {
+    expect(unreadEvidence(submitted, null, false)).toEqual(["the delivery"]);
+    expect(unreadEvidence(submitted, null, true)).toEqual(["the agreement terms", "the delivery"]);
+    expect(listItems(["the agreement terms", "the delivery"])).toBe("the agreement terms and the delivery");
+  });
+
+  it("does not ask about a delivery that doesn't exist", () => {
+    const none = { index: 0, submission: null } as MilestoneView;
+    expect(unreadEvidence(none, docs(), true)).toEqual([]);
+    expect(unreadEvidence(none, null, true)).toEqual(["the agreement terms"]);
+  });
+
+  it("flags terms that were never uploaded when they are needed", () => {
+    expect(unreadEvidence(submitted, docs({ terms: null }), true)).toEqual(["the agreement terms"]);
+    expect(unreadEvidence(submitted, docs({ terms: null }), false)).toEqual([]);
   });
 });
