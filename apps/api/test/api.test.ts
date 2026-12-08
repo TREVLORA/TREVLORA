@@ -269,6 +269,14 @@ describe("rate limiting", () => {
 });
 
 describe("fallbacks", () => {
+  it("describes itself at the root", async () => {
+    const res = await app.request("/");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { contractId: string; endpoints: { path: string }[] };
+    expect(body.contractId).toBe(CONTRACT);
+    expect(body.endpoints.map((e) => e.path)).toContain("/health");
+  });
+
   it("sends basic security headers", async () => {
     const res = await app.request("/health");
     expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");

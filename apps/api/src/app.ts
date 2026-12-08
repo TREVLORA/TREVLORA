@@ -63,6 +63,24 @@ export function createApp(deps: AppDeps) {
 
   app.get("/health", (c) => c.json({ ok: true, contractId }));
 
+  // A self-describing index, so a developer who opens the API URL knows where to start.
+  app.get("/", (c) =>
+    c.json({
+      name: "Trevlora document service",
+      contractId,
+      docs: "https://github.com/TREVLORA/TREVLORA/blob/main/docs/getting-started.md",
+      sdk: "TrevloraDocs in @trevlora/sdk handles sign-in and uploads for you",
+      endpoints: [
+        { method: "GET", path: "/health", auth: false },
+        { method: "GET", path: "/auth/challenge?account=G...", auth: false },
+        { method: "POST", path: "/auth/token", auth: false },
+        { method: "PUT", path: "/escrows/:id/terms", auth: "client" },
+        { method: "PUT", path: "/escrows/:id/milestones/:i/delivery", auth: "freelancer" },
+        { method: "GET", path: "/escrows/:id/documents", auth: "any party" },
+      ],
+    }),
+  );
+
   // ---- SEP-10 wallet sign-in ------------------------------------------------
 
   app.get("/auth/challenge", byIp, (c) => {
