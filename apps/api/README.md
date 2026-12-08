@@ -45,6 +45,10 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost` | The API's host name, bound into sign-in challenges |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS origins |
 | `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract |
+| `DB_POOL_MAX` | `10` | Most PostgreSQL connections held open |
+| `DB_CONNECT_TIMEOUT_MS` | `5000` | How long to wait for a free connection |
+| `DB_IDLE_TIMEOUT_MS` | `30000` | How long an unused connection is kept |
+| `DB_STATEMENT_TIMEOUT_MS` | `10000` | Longest a single query may run |
 | `TOKEN_TTL` | `3600` | Session length in seconds |
 | `AUTH_RATE_LIMIT` | `30` | Sign-in requests per IP per window (`0` = off) |
 | `UPLOAD_RATE_LIMIT` | `20` | Document uploads per wallet per window (`0` = off) |

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { openDb, type Db } from "../src/db.js";
+import { createPool, DEFAULT_POOL, openDb, type Db } from "../src/db.js";
 
 const HASH = "a".repeat(64);
 let db: Db;
@@ -41,5 +41,23 @@ describe("documents schema", () => {
     const [row] = await db.query<{ milestone: number; created_at: Date }>("SELECT milestone, created_at FROM documents WHERE contract_id='C9'");
     expect(row.milestone).toBe(-1);
     expect(row.created_at).toBeInstanceOf(Date);
+  });
+});
+
+describe("PostgreSQL pool", () => {
+  it("logs an idle-connection error instead of crashing the process", async () => {
+    const logged: string[] = [];
+    const pool = createPool("postgres://u:p@127.0.0.1:1/none", DEFAULT_POOL, (m) => logged.push(m));
+    // Without a listener, emitting "error" on an EventEmitter throws.
+    expect(() => pool.emit("error", new Error("terminating connection due to administrator command"))).not.toThrow();
+    expect(logged).toHaveLength(1);
+    await pool.end();
+  });
+
+  it("applies the configured timeouts", async () => {
+    const pool = createPool("postgres://u:p@127.0.0.1:1/none", { max: 3, connectionTimeoutMs: 1000, idleTimeoutMs: 2000, statementTimeoutMs: 3000 });
+    const o = pool.options as unknown as Record<string, unknown>;
+    expect([o.max, o.connectionTimeoutMillis, o.idleTimeoutMillis, o.statement_timeout]).toEqual([3, 1000, 2000, 3000]);
+    await pool.end();
   });
 });

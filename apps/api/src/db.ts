@@ -25,10 +25,49 @@ CREATE TABLE IF NOT EXISTS documents (
   `CREATE INDEX IF NOT EXISTS documents_escrow_idx ON documents (contract_id, escrow_id)`,
 ];
 
-export async function openDb(databaseUrl?: string): Promise<Db> {
+export interface PoolSettings {
+  /** Most connections held open. */
+  max: number;
+  /** How long to wait for a free connection before failing, in ms. */
+  connectionTimeoutMs: number;
+  /** How long an unused connection is kept, in ms. */
+  idleTimeoutMs: number;
+  /** Longest a single statement may run, in ms. */
+  statementTimeoutMs: number;
+}
+
+export const DEFAULT_POOL: PoolSettings = {
+  max: 10,
+  connectionTimeoutMs: 5_000,
+  idleTimeoutMs: 30_000,
+  statementTimeoutMs: 10_000,
+};
+
+/**
+ * A PostgreSQL pool that survives its database going away. `pg` emits `error` on the pool
+ * when an idle connection drops (a restart, a failover), and an `error` event nobody listens
+ * for crashes the process. We log it and let the pool open a fresh connection on the next query.
+ */
+export function createPool(
+  connectionString: string,
+  settings: PoolSettings = DEFAULT_POOL,
+  log: (message: string, err: unknown) => void = (m, e) => console.error(m, e),
+): pg.Pool {
+  const pool = new pg.Pool({
+    connectionString,
+    max: settings.max,
+    connectionTimeoutMillis: settings.connectionTimeoutMs,
+    idleTimeoutMillis: settings.idleTimeoutMs,
+    statement_timeout: settings.statementTimeoutMs,
+  });
+  pool.on("error", (err) => log("PostgreSQL pool error (the connection will be replaced)", err));
+  return pool;
+}
+
+export async function openDb(databaseUrl?: string, settings: PoolSettings = DEFAULT_POOL): Promise<Db> {
   let db: Db;
   if (databaseUrl) {
-    const pool = new pg.Pool({ connectionString: databaseUrl, max: 10 });
+    const pool = createPool(databaseUrl, settings);
     db = {
       query: async (sql, params) => (await pool.query(sql, params as unknown[])).rows,
       close: () => pool.end(),

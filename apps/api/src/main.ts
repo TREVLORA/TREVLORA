@@ -5,7 +5,7 @@ import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 
 const cfg = loadConfig();
-const db = await openDb(cfg.databaseUrl);
+const db = await openDb(cfg.databaseUrl, cfg.pool);
 const app = createApp({
   db,
   chain: sdkChainReader(cfg.contractId),
@@ -17,12 +17,24 @@ const app = createApp({
   trustProxy: cfg.trustProxy,
 });
 
-serve({ fetch: app.fetch, port: cfg.port }, (info) => {
+const server = serve({ fetch: app.fetch, port: cfg.port }, (info) => {
   console.log(`Trevlora API on http://localhost:${info.port} (contract ${cfg.contractId})`);
   if (!cfg.databaseUrl) console.log("No DATABASE_URL: using in-memory PGlite. Data is lost on restart.");
   if (cfg.ephemeralSecrets) console.log("No TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
 });
 
+/** How long to let in-flight requests finish after a stop signal before giving up. */
+const DRAIN_MS = 10_000;
+
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
-  process.on(sig, () => db.close().finally(() => process.exit(0)));
+  process.on(sig, () => {
+    // Stop taking new connections, let running requests finish, then close the database.
+    const giveUp = setTimeout(() => process.exit(1), DRAIN_MS);
+    giveUp.unref();
+    server.close(() => {
+      db.close().finally(() => process.exit(0));
+    });
+    // Keep-alive connections with no request in flight would otherwise hold the server open.
+    if ("closeIdleConnections" in server) server.closeIdleConnections();
+  });
 }

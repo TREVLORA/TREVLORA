@@ -2,6 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 import { TESTNET } from "@trevlora/sdk";
 import type { AuthConfig } from "./auth.js";
+import { DEFAULT_POOL, type PoolSettings } from "./db.js";
 
 /** A short secret makes session tokens and the derived sign-in key guessable. */
 export const MIN_PRODUCTION_SECRET = 32;
@@ -51,6 +52,12 @@ export function loadConfig(env = process.env) {
     trustProxy: env.TRUST_PROXY === "true",
     port: whole(env, "PORT", 8787),
     databaseUrl: env.DATABASE_URL,
+    pool: {
+      max: whole(env, "DB_POOL_MAX", DEFAULT_POOL.max),
+      connectionTimeoutMs: whole(env, "DB_CONNECT_TIMEOUT_MS", DEFAULT_POOL.connectionTimeoutMs),
+      idleTimeoutMs: whole(env, "DB_IDLE_TIMEOUT_MS", DEFAULT_POOL.idleTimeoutMs),
+      statementTimeoutMs: whole(env, "DB_STATEMENT_TIMEOUT_MS", DEFAULT_POOL.statementTimeoutMs),
+    } satisfies PoolSettings,
     contractId: env.TREVLORA_CONTRACT_ID ?? DEFAULT_CONTRACT,
     allowedOrigins: (env.ALLOWED_ORIGINS ?? "http://localhost:3000").split(",").map((s) => s.trim()),
     auth,

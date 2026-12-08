@@ -99,3 +99,14 @@ describe("numeric settings", () => {
     expect(loadConfig({ AUTH_RATE_LIMIT: "" }).authLimit.limit).toBe(30);
   });
 });
+
+describe("database pool settings", () => {
+  it("has safe defaults and reads overrides", () => {
+    expect(loadConfig({} as NodeJS.ProcessEnv).pool).toEqual({ max: 10, connectionTimeoutMs: 5000, idleTimeoutMs: 30000, statementTimeoutMs: 10000 });
+    expect(loadConfig({ DB_POOL_MAX: "4", DB_STATEMENT_TIMEOUT_MS: "2500" } as NodeJS.ProcessEnv).pool).toMatchObject({ max: 4, statementTimeoutMs: 2500 });
+  });
+
+  it("refuses a malformed value", () => {
+    expect(() => loadConfig({ DB_POOL_MAX: "ten" } as NodeJS.ProcessEnv)).toThrow(/DB_POOL_MAX/);
+  });
+});
