@@ -9,7 +9,7 @@ export const NETWORK: NetworkConfig = TESTNET;
 /** Trevlora escrow contract on Stellar Testnet (see scripts/deploy-testnet.sh). */
 export const CONTRACT_ID =
   process.env.NEXT_PUBLIC_TREVLORA_CONTRACT_ID ??
-  "CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX";
+  "CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF";
 
 export interface TokenInfo {
   symbol: string;

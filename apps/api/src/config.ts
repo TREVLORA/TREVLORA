@@ -6,7 +6,7 @@ import type { AuthConfig } from "./auth.js";
 /** A short secret makes session tokens and the derived sign-in key guessable. */
 export const MIN_PRODUCTION_SECRET = 32;
 
-const DEFAULT_CONTRACT = "CAWXMWKXKT65CW3QK4Q532OLXVS7MHMN3TNY4AR3CGVOD2KYL6R6O3TX";
+const DEFAULT_CONTRACT = "CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF";
 
 /** Read a non-negative whole number from the environment. A typo must stop startup, not quietly switch a safeguard off. */
 function whole(env: NodeJS.ProcessEnv, name: string, fallback: number): number {
