@@ -3,18 +3,23 @@ import { TrevloraError } from "@trevlora/sdk";
 import { errorText, explainError, isStaleState, kindOf, MESSAGES } from "./errors";
 
 const wrapped = (message: string) => new TrevloraError("TransactionFailed", message, { message });
+const rejected = () => new TrevloraError("UserRejected", "Cancelled in your wallet. Nothing was sent.");
 
 describe("kindOf", () => {
-  it("recognises a wallet cancellation however it is worded", () => {
+  it("recognises a wallet cancellation however it is worded, for errors that did not come from the SDK", () => {
     for (const m of ["The user rejected this request.", "User declined access", "Request cancelled", "Transaction denied by user"]) {
       expect(kindOf(new Error(m)), m).toBe("cancelled");
-      expect(kindOf(wrapped(m)), m).toBe("cancelled"); // the SDK wraps wallet errors as TransactionFailed
     }
     expect(kindOf({ code: -4, message: "The user rejected this request." })).toBe("cancelled");
   });
 
-  it("looks at the cause too", () => {
-    expect(kindOf(new TrevloraError("TransactionFailed", "The transaction failed.", new Error("User declined")))).toBe("cancelled");
+  it("trusts the SDK's own verdict instead of the wording", () => {
+    expect(kindOf(rejected())).toBe("cancelled");
+    expect(kindOf(new TrevloraError("TransactionPending", "x", undefined, "abc"))).toBe("pending");
+    // A network that refuses a transaction is not the person cancelling, and "timeout" after sending is not "offline".
+    expect(kindOf(new TrevloraError("NetworkRejected", "The network did not accept the transaction."))).toBe("other");
+    expect(kindOf(wrapped("The request was rejected by the network"))).toBe("other");
+    expect(kindOf(new TrevloraError("TransactionPending", "x", new Error("Waited 60 seconds: timed out"), "abc"))).toBe("pending");
   });
 
   it("recognises network failures and missing accounts", () => {
@@ -36,7 +41,8 @@ describe("kindOf", () => {
 
 describe("errorText", () => {
   it("gives a plain sentence for each kind", () => {
-    expect(errorText(wrapped("User declined access"))).toBe(MESSAGES.cancelled);
+    expect(errorText(rejected())).toBe(MESSAGES.cancelled);
+    expect(errorText(new TrevloraError("TransactionPending", "x", undefined, "abc"))).toBe(MESSAGES.pending);
     expect(errorText(new TypeError("Failed to fetch"))).toBe(MESSAGES.network);
   });
 
@@ -68,7 +74,7 @@ describe("explainError", () => {
 
   it("does not touch the network for other errors", async () => {
     const fetcher = vi.fn();
-    expect(await explainError(wrapped("User declined"), "https://rpc.test", fetcher as never)).toBe(MESSAGES.cancelled);
+    expect(await explainError(rejected(), "https://rpc.test", fetcher as never)).toBe(MESSAGES.cancelled);
     expect(fetcher).not.toHaveBeenCalled();
   });
 });

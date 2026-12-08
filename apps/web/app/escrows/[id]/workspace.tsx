@@ -13,6 +13,7 @@ import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
 import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
 import { DocContent } from "@/components/doc-content";
+import { UnconfirmedNotice } from "@/components/unconfirmed";
 import { errorText, useToast } from "@/components/toast";
 
 export function EscrowWorkspace() {
@@ -89,7 +90,7 @@ export function EscrowWorkspace() {
     }
   }, [escrow, docsClient]);
 
-  const { run, pending } = useAction(reload, reload);
+  const { run, pending, unconfirmed, recheck, dismissUnconfirmed } = useAction(reload, reload);
 
   if (!validId || error) {
     return (
@@ -142,6 +143,8 @@ export function EscrowWorkspace() {
           View contract on Stellar Expert ↗
         </a>
       </div>
+
+      {unconfirmed && <UnconfirmedNotice unconfirmed={unconfirmed} onRecheck={recheck} onDismiss={dismissUnconfirmed} />}
 
       {escrow.status === "Created" && (
         <Card className="flex flex-wrap items-center justify-between gap-4 border-sky-200 bg-sky-50">

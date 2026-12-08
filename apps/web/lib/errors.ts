@@ -1,6 +1,6 @@
 import { TrevloraError } from "@trevlora/sdk";
 
-export type ErrorKind = "cancelled" | "network" | "account" | "other";
+export type ErrorKind = "cancelled" | "pending" | "network" | "account" | "other";
 
 const CANCELLED = /reject|declin|cancel|denied|refus/i;
 const NETWORK = /failed to fetch|networkerror|network request failed|load failed|fetch failed|econn|etimedout|timed out|timeout|offline/i;
@@ -24,9 +24,17 @@ function wordsOf(e: unknown): string {
 
 /** What went wrong, in the terms a person can act on. Contract errors are "other": they already read well. */
 export function kindOf(e: unknown): ErrorKind {
-  if (e instanceof TrevloraError && e.code !== "TransactionFailed") return "other";
+  if (e instanceof TrevloraError) {
+    // The SDK has already decided what happened. Don't second-guess it from the wording: a
+    // network that "rejected" a request is not the person cancelling in their wallet.
+    if (e.code === "UserRejected") return "cancelled";
+    if (e.code === "TransactionPending") return "pending";
+    if (e.code !== "TransactionFailed") return "other";
+  }
   const text = wordsOf(e);
-  if (CANCELLED.test(text)) return "cancelled";
+  // Only errors that did not come from the SDK (such as signing in to the document service) are
+  // classified by their words. After signing, "reject" can mean the network, not the person.
+  if (!(e instanceof TrevloraError) && CANCELLED.test(text)) return "cancelled";
   if (ACCOUNT.test(text)) return "account";
   if (NETWORK.test(text)) return "network";
   return "other";
@@ -34,6 +42,7 @@ export function kindOf(e: unknown): ErrorKind {
 
 export const MESSAGES: Record<Exclude<ErrorKind, "other">, string> = {
   cancelled: "Cancelled in your wallet. Nothing was sent.",
+  pending: "Sent, but not confirmed yet. Check the transaction before trying again, or you may do the same thing twice.",
   network: "Couldn't reach the Stellar network. Check your connection and try again.",
   account: "This wallet account doesn't exist on Testnet yet. Fund it with free test XLM from Friendbot, then try again.",
 };

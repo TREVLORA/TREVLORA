@@ -8,6 +8,7 @@ import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
 import { errorText, useToast } from "@/components/toast";
 import { Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { UnconfirmedNotice } from "@/components/unconfirmed";
 
 const emptyMilestone = (): MilestoneDraft => ({ title: "", amount: "", deadline: "" });
 
@@ -32,7 +33,7 @@ function NewEscrowForm({ address }: { address: string }) {
   const router = useRouter();
   const { trevlora, docs } = useWallet();
   const toast = useToast();
-  const { run } = useAction();
+  const { run, unconfirmed, recheck, dismissUnconfirmed } = useAction();
   const formRef = useRef<HTMLFormElement>(null);
   // Covers the whole submit: creating on-chain AND saving the terms, which waits for a second wallet signature.
   const [submitting, setSubmitting] = useState(false);
@@ -76,6 +77,26 @@ function NewEscrowForm({ address }: { address: string }) {
     setMilestones((ms) => ms.map((m, j) => (j === i ? { ...m, ...patch } : m)));
   }
 
+  /** After the escrow exists on-chain: keep the terms, store them for the other parties, and open it. */
+  async function finish(id: bigint) {
+    // Keep a local copy first, so the upload can be retried from the escrow page.
+    localStorage.setItem(termsKey(id), terms);
+    try {
+      await docs?.uploadTerms(id, terms);
+    } catch (e) {
+      toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
+    }
+    router.push(`/escrows/${id}`);
+  }
+
+  /** The earlier attempt turned out to have gone through, so carry on with the escrow it created. */
+  async function recover() {
+    const done = await recheck();
+    if (typeof done?.value !== "bigint") return;
+    setSubmitting(true);
+    await finish(done.value);
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting) return; // a second tap must not create a second escrow
@@ -103,16 +124,8 @@ function NewEscrowForm({ address }: { address: string }) {
         }),
       );
       if (created) {
-        const id = created.value;
-        // Keep a local copy first, so the upload can be retried from the escrow page.
-        localStorage.setItem(termsKey(id), terms);
-        try {
-          await docs?.uploadTerms(id, terms);
-        } catch (e) {
-          toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
-        }
+        await finish(created.value);
         leaving = true;
-        router.push(`/escrows/${id}`);
       }
     } finally {
       // Stay busy while navigating away, so the button doesn't flash back to ready.
@@ -225,6 +238,8 @@ function NewEscrowForm({ address }: { address: string }) {
           </p>
         </div>
       </Card>
+
+      {unconfirmed && <UnconfirmedNotice unconfirmed={unconfirmed} onRecheck={recover} onDismiss={dismissUnconfirmed} />}
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         {touched && !valid && <p className="text-sm text-rose-600">Fix the highlighted fields.</p>}
