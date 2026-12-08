@@ -11,3 +11,4 @@ test_snapshots/
 .env.testnet
 playwright-report/
 test-results/
+examples/sandbox/sandbox.json
