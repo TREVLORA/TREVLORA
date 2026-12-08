@@ -20,6 +20,9 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 ### Improved
 - Mobile: buttons, inputs, the header controls and the nav are 44px tall on phones, form text is 16px so iOS Safari doesn't zoom on focus, the mobile nav highlights the current page, and the footer no longer touches the screen edges. `@trevlora/ui` buttons are 44px on touch screens. Browser smoke tests now fail if a phone layout scrolls sideways or a control is under 44px.
 
+- Disputes: an arbiter now gets one-tap choices (pay the freelancer in full, split in half, refund the client in full) and a plain sentence saying who gets what, and can't submit an amount outside the milestone. Before, it was a bare number box.
+- Mobile: a connected wallet's address no longer wraps onto two lines in the header (phones show the logo mark only), dashboard tabs and copy buttons are easier to tap, and Create escrow is full width.
+
 ### Added
 - Tests for the CLI formatters, the API's chain reader and the documents table constraints.
 - Contract tests for every function's required signer, the 20-milestone limit, disputes on settled milestones, out-of-range resolutions and storage rent.
