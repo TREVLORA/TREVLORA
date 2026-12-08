@@ -128,3 +128,43 @@ export function signInBanner(state: DocsState, hasDocuments: boolean): "signin" 
   if (state === "loading" && !hasDocuments) return "signing";
   return null;
 }
+
+export const DASHBOARD_FILTERS = ["All", "Needs action", "In progress", "Disputes", "Closed"] as const;
+export type DashboardFilter = (typeof DASHBOARD_FILTERS)[number];
+
+/** Whether an escrow belongs under a dashboard filter for this account. */
+export function matchesFilter(escrow: EscrowView, filter: DashboardFilter, address: string | null): boolean {
+  switch (filter) {
+    case "Needs action":
+      return pendingActions(escrow, address).length > 0;
+    case "In progress":
+      return escrow.status === "Funded" || escrow.status === "Created";
+    case "Disputes":
+      return hasDispute(escrow);
+    case "Closed":
+      return escrow.status === "Completed" || escrow.status === "Cancelled";
+    default:
+      return true;
+  }
+}
+
+/** How many escrows each filter would show, so the tabs can say so. */
+export function filterCounts(escrows: EscrowView[], address: string | null): Record<DashboardFilter, number> {
+  const counts = {} as Record<DashboardFilter, number>;
+  for (const f of DASHBOARD_FILTERS) counts[f] = escrows.filter((e) => matchesFilter(e, f, address)).length;
+  return counts;
+}
+
+/**
+ * Most urgent first: escrows waiting on you, then ones in dispute, then the rest that are
+ * still open, then finished ones. Newest first within each group.
+ */
+export function sortForDashboard(escrows: EscrowView[], address: string | null): EscrowView[] {
+  const rank = (e: EscrowView) => {
+    if (e.status === "Completed" || e.status === "Cancelled") return 3;
+    if (pendingActions(e, address).length > 0) return 0;
+    if (hasDispute(e)) return 1;
+    return 2;
+  };
+  return [...escrows].sort((a, b) => rank(a) - rank(b) || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
+}

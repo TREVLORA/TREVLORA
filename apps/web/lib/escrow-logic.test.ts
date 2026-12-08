@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { claimableAt, deadlinePassed, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import { claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -260,5 +260,50 @@ describe("signInBanner", () => {
 
   it("leaves service errors to their own message", () => {
     expect(signInBanner("error", false)).toBeNull();
+  });
+});
+
+describe("dashboard filters and order", () => {
+  // As the client: #1 waiting on my review, #2 disputed (nothing for me to do first), #3 quiet and open,
+  // #4 finished, #5 newest and quiet, #6 needs funding.
+  const review = escrow({ id: 1n }, [ms({ status: "Submitted", submission: "ab" })]);
+  const disputed = escrow({ id: 2n, arbiter: null }, [ms({ status: "Disputed", disputedBy: FREELANCER })]);
+  const quiet = escrow({ id: 3n }, [ms({ status: "Pending" })]);
+  const done = escrow({ id: 4n, status: "Completed" }, [ms({ status: "Released" })]);
+  const newestQuiet = escrow({ id: 5n }, [ms({ status: "Pending" })]);
+  const unfunded = escrow({ id: 6n, status: "Created" });
+  const all = [quiet, done, newestQuiet, disputed, review, unfunded];
+
+  it("puts what needs you first, then disputes, then open, then finished, newest first within each", () => {
+    // I'm the client: review (1), the dispute (2) and funding (6) all ask something of me.
+    // Both 2 and 6 need action, so the newest of those comes first.
+    expect(sortForDashboard(all, CLIENT).map((e) => Number(e.id))).toEqual([6, 2, 1, 5, 3, 4]);
+  });
+
+  it("ranks a dispute above plain open escrows when nothing is asked of that person", () => {
+    // A stranger has no pending actions anywhere, so the dispute leads, then the open ones, newest first.
+    const order = sortForDashboard([quiet, disputed, review], "GSTRANGER").map((e) => Number(e.id));
+    expect(order).toEqual([2, 3, 1]);
+  });
+
+  it("does not change the list it is given", () => {
+    const copy = [...all];
+    sortForDashboard(all, CLIENT);
+    expect(all).toEqual(copy);
+  });
+
+  it("matches each filter", () => {
+    expect(matchesFilter(review, "Needs action", CLIENT)).toBe(true);
+    expect(matchesFilter(quiet, "Needs action", CLIENT)).toBe(false);
+    expect(matchesFilter(disputed, "Disputes", CLIENT)).toBe(true);
+    expect(matchesFilter(done, "Closed", CLIENT)).toBe(true);
+    expect(matchesFilter(done, "In progress", CLIENT)).toBe(false);
+    expect(matchesFilter(unfunded, "In progress", CLIENT)).toBe(true);
+    expect(matchesFilter(done, "All", CLIENT)).toBe(true);
+  });
+
+  it("counts each filter", () => {
+    expect(filterCounts(all, CLIENT)).toEqual({ All: 6, "Needs action": 3, "In progress": 5, Disputes: 1, Closed: 1 });
+    expect(filterCounts([], CLIENT)).toEqual({ All: 0, "Needs action": 0, "In progress": 0, Disputes: 0, Closed: 0 });
   });
 });
