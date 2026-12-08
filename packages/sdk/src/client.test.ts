@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { Buffer } from "buffer";
 import { Trevlora, TrevloraError } from "./index.js";
+import { errorMessage } from "./client.js";
 import { EscrowStatus, MilestoneStatus } from "./generated.js";
 
 const CONTRACT = "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
@@ -167,6 +168,19 @@ describe("sending transactions", () => {
     expect(e.message).toMatch(/User declined access/);
   });
 
+  it("keeps the wallet's own words when it rejects with a plain object", async () => {
+    // Stellar Wallets Kit rejects with { code, message }, not an Error.
+    const tx = {
+      result: { isErr: () => false, unwrap: () => null },
+      signAndSend: async () => { throw { code: -4, message: "The user rejected this request." }; },
+    };
+    const t = client({ fund_escrow: async () => tx });
+    const e = await t.fundEscrow(1).catch((x) => x);
+    expect(e.code).toBe("TransactionFailed");
+    expect(e.message).toBe("The user rejected this request.");
+    expect(e.message).not.toContain("[object");
+  });
+
   it("reports contract errors that only appear after submission", async () => {
     const failed = { isErr: () => true, unwrapErr: () => ({ message: "TransferMismatch" }) };
     const tx = {
@@ -199,5 +213,24 @@ describe("write methods pass ids and indexes through", () => {
     await t.raiseDispute(3, 1);
     expect(cancel.mock.calls[0][0]).toEqual({ escrow_id: 3n, caller: CLIENT });
     expect(dispute.mock.calls[0][0]).toEqual({ escrow_id: 3n, milestone: 1, caller: CLIENT });
+  });
+});
+
+describe("errorMessage", () => {
+  it("reads Errors, strings and objects with a message or error", () => {
+    expect(errorMessage(new Error("boom"))).toBe("boom");
+    expect(errorMessage("plain text")).toBe("plain text");
+    expect(errorMessage({ message: "from message", error: "ignored" })).toBe("from message");
+    expect(errorMessage({ error: "from error" })).toBe("from error");
+  });
+
+  it("never returns [object Object]", () => {
+    expect(errorMessage({ code: 7 })).toBe('{"code":7}');
+    expect(errorMessage({})).toBe("Unknown error");
+    expect(errorMessage(undefined)).toBe("Unknown error");
+    expect(errorMessage(null)).toBe("Unknown error");
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    expect(errorMessage(loop)).toBe("Unknown error");
   });
 });

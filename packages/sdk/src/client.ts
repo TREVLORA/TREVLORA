@@ -364,8 +364,26 @@ function hex(b: Buffer | Uint8Array): string {
   return Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 }
 
-function errorMessage(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+/**
+ * Readable text for whatever was thrown. Wallets often reject with a plain object such as
+ * `{ code: -4, message: "The user rejected this request." }`, which `String()` turns into
+ * "[object Object]".
+ */
+export function errorMessage(e: unknown): string {
+  if (e instanceof Error) return e.message;
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object") {
+    const { message, error } = e as { message?: unknown; error?: unknown };
+    if (typeof message === "string" && message) return message;
+    if (typeof error === "string" && error) return error;
+    try {
+      const json = JSON.stringify(e);
+      if (json && json !== "{}") return json;
+    } catch {
+      // fall through
+    }
+  }
+  return "Unknown error";
 }
 
 export function toTrevloraError(err: unknown, docToName: Map<string, string> = new Map()): TrevloraError {
