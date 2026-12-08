@@ -2,7 +2,7 @@
 
 **This is not an independent audit.** It is a line-by-line review of `contracts/escrow/src/lib.rs` by the project's own tooling and maintainers, written so that an external auditor starts from a list of known issues rather than a blank page. It does not replace an audit, and nothing here should be read as a claim that the contract is safe for real funds. See [audit-readiness](audit-readiness.md) for the map of security properties and [security](security.md) for the trust model.
 
-Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs` (findings 1 to 6), then the document service and the web app's document handling (findings 7 to 10). All of findings 1, 2, 4, 5 and 7 to 10 are fixed. Findings 3 and 6 are design trade-offs that remain. The contract fixes shipped in a redeployed Testnet contract, so escrows made on the earlier one keep its old behaviour.
+Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `storage.rs` (findings 1 to 6), then the document service and the web app's document handling (findings 7 to 10). A second pass over the contract's logic and tests added findings 11 and 12. Findings 1, 2, 4, 5, 7 to 10 and 12 are fixed. Findings 3 and 6 are design trade-offs that remain, and finding 11 is open. The contract fixes shipped in a redeployed Testnet contract, so escrows made on the earlier one keep its old behaviour.
 
 ## What held up
 
@@ -26,6 +26,8 @@ Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `sto
 | 8 | Medium | Request bodies were read into memory before the size check (fixed) |
 | 9 | Medium | The first `X-Forwarded-For` entry was trusted, so limits could be dodged (fixed) |
 | 10 | Low | A mistyped rate-limit setting silently turned the limit off (fixed) |
+| 11 | Low | The contract instance's storage rent is only extended by creating escrows and admin calls (open) |
+| 12 | Low | The API accepted any non-empty `TOKEN_SECRET` in production (fixed) |
 
 ### 1. Approval is not bound to a specific submission (medium, fixed)
 `approve_milestone(escrow_id, milestone)` pays whatever submission is current. `submit_milestone` may replace a submission that is still awaiting review. If the freelancer resubmits between the moment the client reviews a delivery and the moment the approval executes, the client pays for a delivery they never saw. **Fix:** `approve_milestone` and `claim_auto_approval` now take `expected_submission` and fail with `SubmissionMismatch` if it differs from the stored value. Tests: `approval_must_name_the_submission_that_was_reviewed`, `auto_approval_must_name_the_current_submission_too`.
@@ -60,9 +62,16 @@ With `TRUST_PROXY=true` the service used the first entry, which is whatever the 
 ### 10. A mistyped limit setting disabled the limit (low, fixed)
 `AUTH_RATE_LIMIT=abc` became `NaN`, and every comparison against `NaN` is false, so no request was ever limited. Numeric settings are now validated at startup and a bad value stops the service. `0` still turns a limit off on purpose.
 
+### 11. The contract instance's storage rent is only extended by creating escrows and admin calls (low, open)
+Escrow entries are renewed on every read and write, but the contract instance (the admin, the pending admin and the id counter) is renewed only by `create_escrow`, the constructor and the admin functions. Measured in a test: after half a lifetime of `fund_escrow`, `submit_milestone` and `approve_milestone` calls, the instance had about 1,036,800 ledgers left and none of those calls had renewed it. If nobody creates an escrow or calls an admin function for about 120 days, the instance can expire and every call fails until someone restores it. No funds are lost, because restoring is permissionless, but a long-running escrow could be stuck until then.
+**Suggested fix:** call `bump_instance` from `load_escrow`, so any use of the contract renews it. This changes the contract's code, so it needs a redeploy and fresh bindings. It is not applied to the current Testnet contract.
+
+### 12. The API accepted any non-empty `TOKEN_SECRET` in production (low, fixed)
+`TOKEN_SECRET` signs session tokens and derives the sign-in key, so a short or guessable value would let someone forge sessions. Production startup now requires at least 32 characters. Test: `refuses a short TOKEN_SECRET in production but not in development`.
+
 ## Not reviewed
 
 - The SDK internals, and the web app outside document handling.
 - Session tokens cannot be revoked before they expire (default one hour), and a signed sign-in challenge can be redeemed more than once within its five-minute life. Both are normal for stateless SEP-10 sessions.
 - The Soroban host and the token contracts the escrow calls.
-- Storage expiry behaviour under real ledger conditions (see [audit-readiness](audit-readiness.md)).
+- Storage expiry under real network conditions. The contract tests now advance the ledger, but only the test environment has been exercised.
