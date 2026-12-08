@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
+import { MAX_TERMS_BYTES, MAX_TITLE_BYTES } from "@trevlora/sdk";
 import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
 
 const client = Keypair.random().publicKey();
@@ -35,6 +36,21 @@ describe("validateEscrowDraft", () => {
 
   it("requires terms", () => {
     expect(validateEscrowDraft(draft({ terms: "  \n " }), TODAY).terms).toMatch(/Describe the agreement/);
+  });
+
+  it("refuses terms the document service could never store", () => {
+    expect(validateEscrowDraft(draft({ terms: "x".repeat(MAX_TERMS_BYTES) }), TODAY).terms).toBeUndefined();
+    expect(validateEscrowDraft(draft({ terms: "x".repeat(MAX_TERMS_BYTES + 1) }), TODAY).terms).toMatch(/limit is 50,000/);
+    // Bytes, not characters: "é" is two bytes.
+    expect(validateEscrowDraft(draft({ terms: "é".repeat(MAX_TERMS_BYTES / 2 + 1) }), TODAY).terms).toMatch(/bytes/);
+    expect(validateEscrowDraft(draft({ terms: "é".repeat(MAX_TERMS_BYTES / 2) }), TODAY).terms).toBeUndefined();
+  });
+
+  it("refuses milestone titles the contract would reject", () => {
+    const withTitle = (title: string) => validateEscrowDraft(draft({ milestones: [{ title, amount: "100", deadline: "" }] }), TODAY).m0title;
+    expect(withTitle("x".repeat(MAX_TITLE_BYTES))).toBeUndefined();
+    expect(withTitle("x".repeat(MAX_TITLE_BYTES + 1))).toMatch(/Too long/);
+    expect(withTitle("€".repeat(Math.floor(MAX_TITLE_BYTES / 3) + 1))).toMatch(/Too long/); // 3 bytes each
   });
 
   it("limits the number of milestones", () => {

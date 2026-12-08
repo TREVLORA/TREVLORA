@@ -1,5 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { fromBaseUnits, toBaseUnits } from "@trevlora/sdk";
+import { fromBaseUnits, MAX_TERMS_BYTES, MAX_TITLE_BYTES, toBaseUnits, utf8Length } from "@trevlora/sdk";
 
 export const MAX_MILESTONES = 20;
 
@@ -38,12 +38,17 @@ export function validateEscrowDraft(d: EscrowDraft, today: string): Record<strin
   }
 
   if (!d.terms.trim()) e.terms = "Describe the agreement. Only its fingerprint (hash) is stored on-chain.";
+  else if (utf8Length(d.terms) > MAX_TERMS_BYTES) {
+    // Longer terms would be recorded on-chain but could never be stored for the other parties.
+    e.terms = `These terms are ${utf8Length(d.terms).toLocaleString("en-US")} bytes. The limit is ${MAX_TERMS_BYTES.toLocaleString("en-US")} (roughly that many English characters).`;
+  }
 
   if (d.milestones.length === 0) e.milestones = "Add at least one milestone.";
   else if (d.milestones.length > MAX_MILESTONES) e.milestones = `An escrow can have at most ${MAX_MILESTONES} milestones.`;
 
   d.milestones.forEach((m, i) => {
     if (!m.title.trim()) e[`m${i}title`] = "Required";
+    else if (utf8Length(m.title.trim()) > MAX_TITLE_BYTES) e[`m${i}title`] = `Too long. Keep it under ${MAX_TITLE_BYTES} bytes.`;
     try {
       if (toBaseUnits(m.amount || "x") <= 0n) throw new Error();
     } catch {
