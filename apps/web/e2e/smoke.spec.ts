@@ -96,3 +96,37 @@ test.describe("wallet", () => {
     await context.close();
   });
 });
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 375, height: 800 }, isMobile: true, hasTouch: true });
+
+  for (const path of ["/", "/escrows/new", "/verify"]) {
+    test(`${path} fits the screen and its controls are easy to tap`, async ({ page }) => {
+      await page.goto(path);
+      await expect(page.getByRole("link", { name: "Dashboard" }).first()).toBeVisible();
+
+      // Nothing sticks out sideways, so there is no horizontal scrolling.
+      const widths = await page.evaluate(() => ({
+        page: document.documentElement.scrollWidth,
+        screen: document.documentElement.clientWidth,
+      }));
+      expect(widths.page).toBeLessThanOrEqual(widths.screen);
+
+      // Buttons, the nav and form fields are at least 44px tall. Links inside a sentence are exempt.
+      const tooSmall = await page.evaluate(() =>
+        [...document.querySelectorAll("header a, header button, button, input, select")]
+          .filter((e) => {
+            const b = e.getBoundingClientRect();
+            return b.width > 1 && b.height > 0 && b.height < 43.5;
+          })
+          .map((e) => `${(e.textContent || e.getAttribute("aria-label") || e.tagName).trim().slice(0, 30)} (${Math.round(e.getBoundingClientRect().height)}px)`),
+      );
+      expect(tooSmall).toEqual([]);
+    });
+  }
+
+  test("the mobile nav marks the current page", async ({ page }) => {
+    await page.goto("/verify");
+    await expect(page.locator("nav[aria-label='Main'] a[aria-current='page']:visible")).toHaveText("Verify");
+  });
+});
