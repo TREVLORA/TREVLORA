@@ -54,7 +54,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | B-11 (done) | Web | Treat escrows you did not create as untrusted until accepted | M | C-4 | Unfunded escrows that name you as freelancer or arbiter appear under "Invitations", titles are shown as plain text, and there is a way to hide one. |
 | B-12 | Contract, ops | Add `extend_ttl` and a keeper script | M | C-5, C-8 | A public `extend_ttl(escrow_id)`, a script that bumps live escrows and the token allowlist, and a documented schedule. |
 | B-19 (done) | API, web, SDK | Make the network configurable | M | A-5 | A `NETWORK` setting selects passphrase, RPC and contract in the API and the web app, and startup refuses a mismatched contract. |
-| B-20 | API | Single-use challenges and revocable sessions | M | A-6 | Used challenge ids are stored with an expiry, tokens carry a session id, and a session can be revoked. Tests cover replay. |
+| B-20 (done) | API | Single-use challenges and revocable sessions | M | A-6 | Used challenge ids are stored with an expiry, tokens carry a session id, and a session can be revoked. Tests cover replay. |
 | B-21 | API | Retention and deletion for stored documents | M | A-7 | A documented retention period, an authenticated delete for a party's own documents, and a test. |
 | B-22 | API | Versioned schema migrations | M | A-7 | A migrations table and tool replace boot-time `CREATE IF NOT EXISTS`, with a test that upgrades an old schema. |
 | B-23 (done) | API, web | `Cache-Control: no-store` and NUL handling | S | A-9, A-10 | Authenticated routes send `no-store`. Content with a NUL character returns 422 and the form rejects it. |
