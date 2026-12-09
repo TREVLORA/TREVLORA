@@ -8,7 +8,7 @@ const cfg = loadConfig();
 const db = await openDb(cfg.databaseUrl, cfg.pool);
 const app = createApp({
   db,
-  chain: sdkChainReader(cfg.contractId),
+  chain: sdkChainReader(cfg.contractId, undefined, { timeoutMs: cfg.rpcTimeoutMs }),
   auth: cfg.auth,
   contractId: cfg.contractId,
   allowedOrigins: cfg.allowedOrigins,

@@ -105,3 +105,24 @@ describe("cacheEscrows", () => {
     expect(calls).toEqual([1n, 1n]);
   });
 });
+
+import { ChainUnavailableError, withTimeout } from "../src/chain.js";
+
+describe("withTimeout", () => {
+  it("passes a timely answer through", async () => {
+    await expect(withTimeout(Promise.resolve(5), 50, "x")).resolves.toBe(5);
+  });
+  it("rejects with ChainUnavailableError when the work is too slow", async () => {
+    await expect(withTimeout(new Promise(() => {}), 10, "The node")).rejects.toBeInstanceOf(ChainUnavailableError);
+  });
+  it("does not limit when ms is 0", async () => {
+    await expect(withTimeout(new Promise((r) => setTimeout(() => r("late"), 20)), 0, "x")).resolves.toBe("late");
+  });
+});
+
+describe("sdkChainReader timeouts", () => {
+  it("gives up on an RPC node that never answers", async () => {
+    impl = () => new Promise(() => {});
+    await expect(sdkChainReader("C1", undefined, { timeoutMs: 10 }).getEscrow(1n)).rejects.toBeInstanceOf(ChainUnavailableError);
+  });
+});

@@ -1,10 +1,10 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
 import { sha256, type EscrowView } from "@trevlora/sdk";
 import { createApp, MAX_BODY_BYTES, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES } from "../src/app.js";
 import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
 import { openDb, type Db } from "../src/db.js";
-import type { ChainReader } from "../src/chain.js";
+import { ChainUnavailableError, type ChainReader } from "../src/chain.js";
 
 const CONTRACT = "CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF";
 const hex = async (s: string) => (await sha256(s)).toString("hex");
@@ -350,6 +350,62 @@ describe("fallbacks", () => {
     const res = await app.request("/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
+  });
+});
+
+describe("readiness and upstream timeouts", () => {
+  const signIn = async (a: ReturnType<typeof createApp>) => {
+    const ch = await a.request(`/auth/challenge?account=${client.publicKey()}`);
+    const tx = TransactionBuilder.fromXDR(((await ch.json()) as { transaction: string }).transaction, Networks.TESTNET);
+    tx.sign(client);
+    const res = await a.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction: tx.toXDR() }) });
+    return ((await res.json()) as { token: string }).token;
+  };
+  const make = (over: Partial<ChainReader>, database: Db = db) =>
+    createApp({ db: database, chain: { ...chain, ...over }, auth, contractId: CONTRACT, allowedOrigins: [] });
+
+  it("is ready when the database and the RPC node answer", async () => {
+    const res = await make({ ping: async () => {} }).request("/ready");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, database: true, rpc: true });
+    expect(res.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("is not ready, with Retry-After, when the RPC node is down", async () => {
+    const res = await make({ ping: async () => { throw new Error("down"); } }).request("/ready");
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
+    expect(await res.json()).toEqual({ ok: false, database: true, rpc: false });
+  });
+
+  it("is not ready when the database is down", async () => {
+    const broken: Db = { query: async () => { throw new Error("gone"); }, close: async () => {} };
+    const res = await make({ ping: async () => {} }, broken).request("/ready");
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, database: false, rpc: true });
+  });
+
+  it("does not wait forever for a check", async () => {
+    const a = createApp({ db, chain: { ...chain, ping: () => new Promise(() => {}) }, auth, contractId: CONTRACT, allowedOrigins: [], readyTimeoutMs: 20 });
+    const res = await a.request("/ready");
+    expect(res.status).toBe(503);
+    expect(((await res.json()) as { rpc: boolean }).rpc).toBe(false);
+  });
+
+  it("reuses a readiness answer for a few seconds", async () => {
+    const ping = vi.fn(async () => {});
+    const a = make({ ping });
+    await a.request("/ready");
+    await a.request("/ready");
+    expect(ping).toHaveBeenCalledTimes(1);
+  });
+
+  it("answers 503 with Retry-After, not 500, when the RPC node times out", async () => {
+    const a = make({ getEscrow: async () => { throw new ChainUnavailableError("The Stellar RPC node", 8000); } });
+    const token = await signIn(a);
+    const res = await a.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBeTruthy();
   });
 });
 

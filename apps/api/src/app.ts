@@ -4,7 +4,7 @@ import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
-import { cacheEscrows, type ChainReader } from "./chain.js";
+import { cacheEscrows, ChainUnavailableError, withTimeout, type ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.js";
@@ -34,6 +34,8 @@ export interface AppDeps {
   readIpLimit?: RateLimit;
   /** How long an escrow read from the chain is reused for reading documents. Default 5000; 0 disables. */
   escrowCacheMs?: number;
+  /** How long `/ready` waits for the database and the RPC node, in ms. Default 3000. */
+  readyTimeoutMs?: number;
   /** Believe X-Forwarded-For. Only enable behind a proxy that sets it. */
   trustProxy?: boolean;
 }
@@ -77,7 +79,30 @@ export function createApp(deps: AppDeps) {
   );
   const escrows = cacheEscrows(chain, { ttlMs: deps.escrowCacheMs ?? 5000 });
 
+  // Liveness: the process is up. It never touches the database or the chain.
   app.get("/health", (c) => c.json({ ok: true, contractId }));
+
+  // Readiness: the database and the RPC node both answer. The result is reused for a few seconds
+  // so a health check that runs often cannot turn into load on either.
+  const READY_CACHE_MS = 5_000;
+  let ready: { at: number; body: { ok: boolean; database: boolean; rpc: boolean | null } } | null = null;
+  app.get("/ready", async (c) => {
+    c.header("Cache-Control", "no-store");
+    if (!ready || Date.now() - ready.at > READY_CACHE_MS) {
+      const check = (work: Promise<unknown>) =>
+        withTimeout(work, deps.readyTimeoutMs ?? 3_000, "Check").then(
+          () => true,
+          () => false,
+        );
+      const [database, rpc] = await Promise.all([
+        check(db.query("SELECT 1", [])),
+        chain.ping ? check(chain.ping()) : Promise.resolve(null),
+      ]);
+      ready = { at: Date.now(), body: { ok: database && rpc !== false, database, rpc } };
+    }
+    if (!ready.body.ok) c.header("Retry-After", "5");
+    return c.json(ready.body, ready.body.ok ? 200 : 503);
+  });
 
   // A self-describing index, so a developer who opens the API URL knows where to start.
   app.get("/", (c) =>
@@ -88,6 +113,7 @@ export function createApp(deps: AppDeps) {
       sdk: "TrevloraDocs in @trevlora/sdk handles sign-in and uploads for you",
       endpoints: [
         { method: "GET", path: "/health", auth: false },
+        { method: "GET", path: "/ready", auth: false },
         { method: "GET", path: "/auth/challenge?account=G...", auth: false },
         { method: "POST", path: "/auth/token", auth: false },
         { method: "PUT", path: "/escrows/:id/terms", auth: "client" },
@@ -219,6 +245,10 @@ export function createApp(deps: AppDeps) {
   app.notFound((c) => c.json({ error: "Not found" }, 404));
 
   app.onError((e, c) => {
+    if (e instanceof ChainUnavailableError) {
+      c.header("Retry-After", "5");
+      return c.json({ error: "The Stellar network isn't answering. Try again in a few seconds." }, 503);
+    }
     console.error(e);
     return c.json({ error: "Internal error" }, 500);
   });

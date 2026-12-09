@@ -4,18 +4,45 @@ import { Trevlora, TESTNET, type EscrowView, type NetworkConfig } from "@trevlor
 export interface ChainReader {
   /** Returns null when the escrow doesn't exist. */
   getEscrow(id: bigint): Promise<EscrowView | null>;
+  /** Resolves if the RPC node answers, rejects if not. Used by the readiness check. */
+  ping?(): Promise<void>;
 }
 
-export function sdkChainReader(contractId: string, network: NetworkConfig = TESTNET): ChainReader {
+/** The Stellar RPC node did not answer in time. The API reports it as 503 with `Retry-After`. */
+export class ChainUnavailableError extends Error {
+  constructor(what: string, ms: number) {
+    super(`${what} did not answer within ${ms} ms`);
+    this.name = "ChainUnavailableError";
+  }
+}
+
+/** Reject with `ChainUnavailableError` if `work` takes longer than `ms`. 0 means no limit. */
+export function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  if (ms <= 0) return work;
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new ChainUnavailableError(what, ms)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
+export function sdkChainReader(
+  contractId: string,
+  network: NetworkConfig = TESTNET,
+  { timeoutMs = 8_000 }: { timeoutMs?: number } = {},
+): ChainReader {
   const t = new Trevlora({ contractId, network });
   return {
     async getEscrow(id) {
       try {
-        return await t.getEscrow(id);
+        return await withTimeout(t.getEscrow(id), timeoutMs, "The Stellar RPC node");
       } catch (e) {
         if ((e as { code?: string }).code === "EscrowNotFound") return null;
         throw e;
       }
+    },
+    async ping() {
+      await withTimeout(t.rpc.getHealth(), timeoutMs, "The Stellar RPC node");
     },
   };
 }
