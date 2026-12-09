@@ -76,6 +76,7 @@ function Dashboard({ address }: { address: string }) {
   const { trevlora } = useWallet();
   const [escrows, setEscrows] = useState<EscrowView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [skipped, setSkipped] = useState<number[]>([]);
   const [filter, setFilter] = useState<DashboardFilter>("All");
 
   const [version, setVersion] = useState(0);
@@ -84,10 +85,11 @@ function Dashboard({ address }: { address: string }) {
   useEffect(() => {
     let cancelled = false;
     trevlora
-      .listEscrows({ party: address })
-      .then((list) => {
+      .listEscrowsReport({ party: address })
+      .then(({ escrows: list, skipped: unread }) => {
         if (cancelled) return;
         setEscrows(list);
+        setSkipped(unread);
         setError(null);
       })
       .catch((e) => !cancelled && setError(errorText(e)));
@@ -158,6 +160,17 @@ function Dashboard({ address }: { address: string }) {
           </button>
         ))}
       </div>
+
+      {skipped.length > 0 && !error && (
+        <Card className="text-sm text-amber-800">
+          {skipped.length === 1 ? "1 escrow" : `${skipped.length} escrows`} couldn&apos;t be read just now
+          (#{skipped.slice(0, 5).join(", #")}
+          {skipped.length > 5 ? ", …" : ""}), so this list may be incomplete.{" "}
+          <button className="underline" onClick={load}>
+            Try again
+          </button>
+        </Card>
+      )}
 
       {error ? (
         <Card className="text-sm text-rose-700">
