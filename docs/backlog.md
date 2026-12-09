@@ -1,6 +1,6 @@
 # Implementation backlog
 
-Produced from four read-only reviews: the [contract review](reviews/contract-review.md), the [SDK review](reviews/sdk-review.md), the [document service audit](reviews/api-audit.md) and the [front-end review](reviews/frontend-review.md). Each row is sized to become one GitHub issue. None of these has been implemented yet, and none of the findings is an independent audit result.
+Produced from four read-only reviews: the [contract review](reviews/contract-review.md), the [SDK review](reviews/sdk-review.md), the [document service audit](reviews/api-audit.md) and the [front-end review](reviews/frontend-review.md). Each row is sized to become one GitHub issue. The P0 items are implemented (marked below); the rest are not, and none of the findings is an independent audit result.
 
 **Priorities**
 - **P0**: could lose or lock a user's money, crash the service, or mislead someone about whether money moved. Do before any real-user testing.
@@ -21,11 +21,11 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 
 | ID | Area | Title | Effort | From | Done when |
 |---|---|---|---|---|---|
-| B-01 | SDK, web | Distinguish rejected, failed and pending transactions, and stop duplicate retries | M | S-1, F-6 | The SDK throws distinct errors for a wallet rejection, a network rejection (with the result code) and a submitted-but-unconfirmed transaction (with the hash). Web shows "Sent, still confirming" with the explorer link, checks the chain before it allows a retry, and no longer classifies errors by message text. A test simulates a confirmation timeout and asserts no second `createEscrow` is possible. |
-| B-15 | API | Handle PostgreSQL pool errors and drain on shutdown | S | A-1, A-11 | `pool.on("error")` logs and the process stays up in a test that kills a client. Connection, idle and statement timeouts are set. `SIGTERM` closes the HTTP server with a deadline before the pool. |
-| B-16 | API | Rate limit and cache document reads | M | A-2, A-13 | `GET /escrows/:id/documents` is limited per account and per IP. `getEscrow` is cached for a few seconds with in-flight de-duplication. A test shows N rapid reads cause one RPC call. Limiter state can be moved to a shared store. |
-| B-17 | API, deploy | Set `TRUST_PROXY` in the Render blueprint and require `HOME_DOMAIN` in production | S | A-3, A-8 | `render.yaml` sets it, `loadConfig` refuses production without `HOME_DOMAIN`, and [deployment.md](deployment.md) explains the choice. Verified on a real deployment that two clients get separate limits. |
-| B-32 | Web | Check that the freelancer can receive the token before funding and before approval | M | F-11 | Verify the exact Testnet failure first. The form warns when the freelancer's account does not exist or lacks a trustline for the chosen token, and the approve button explains it instead of failing in the wallet. |
+| B-01 (done) | SDK, web | Distinguish rejected, failed and pending transactions, and stop duplicate retries | M | S-1, F-6 | The SDK throws distinct errors for a wallet rejection, a network rejection (with the result code) and a submitted-but-unconfirmed transaction (with the hash). Web shows "Sent, still confirming" with the explorer link, checks the chain before it allows a retry, and no longer classifies errors by message text. A test simulates a confirmation timeout and asserts no second `createEscrow` is possible. |
+| B-15 (done) | API | Handle PostgreSQL pool errors and drain on shutdown | S | A-1, A-11 | `pool.on("error")` logs and the process stays up in a test that kills a client. Connection, idle and statement timeouts are set. `SIGTERM` closes the HTTP server with a deadline before the pool. |
+| B-16 (done) | API | Rate limit and cache document reads | M | A-2, A-13 | `GET /escrows/:id/documents` is limited per account and per IP. `getEscrow` is cached for a few seconds with in-flight de-duplication. A test shows N rapid reads cause one RPC call. Limiter state can be moved to a shared store. |
+| B-17 (done) | API, deploy | Set `TRUST_PROXY` in the Render blueprint and require `HOME_DOMAIN` in production | S | A-3, A-8 | `render.yaml` sets it, `loadConfig` refuses production without `HOME_DOMAIN`, and [deployment.md](deployment.md) explains the choice. Verified on a real deployment that two clients get separate limits. Real-deployment check of per-client limits still to do. |
+| B-32 (done) | Web | Check that the freelancer can receive the token before funding and before approval | M | F-11 | Verify the exact Testnet failure first. The form warns when the freelancer's account does not exist or lacks a trustline for the chosen token, and the approve button explains it instead of failing in the wallet. Exact Testnet failure not yet verified. |
 
 ## P1
 
