@@ -43,4 +43,8 @@ pub enum Error {
     InvalidMilestoneTitle = 18,
     /// There is no pending admin handover to accept.
     NoPendingAdmin = 19,
+    /// The freelancer has been active within `INACTIVITY_PERIOD`, so the client cannot take the milestone back yet.
+    InactivityPeriodNotElapsed = 20,
+    /// The dispute is younger than `DISPUTE_TIMEOUT`, so it cannot be split by timeout yet.
+    DisputeTimeoutNotElapsed = 21,
 }

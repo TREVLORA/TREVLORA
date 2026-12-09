@@ -174,6 +174,7 @@ impl TrevloraEscrow {
                 submission: None,
                 submitted_at: 0,
                 disputed_by: None,
+                disputed_at: 0,
             });
         }
 
@@ -192,6 +193,7 @@ impl TrevloraEscrow {
             refunded_amount: 0,
             status: EscrowStatus::Created,
             created_at: now,
+            last_activity: now,
             milestones: stored,
         };
         save_escrow(&env, &escrow);
@@ -232,6 +234,7 @@ impl TrevloraEscrow {
 
         escrow.funded_amount = escrow.total_amount;
         escrow.status = EscrowStatus::Funded;
+        escrow.last_activity = env.ledger().timestamp();
         save_escrow(&env, &escrow);
 
         EscrowFunded {
@@ -263,6 +266,7 @@ impl TrevloraEscrow {
         m.status = MilestoneStatus::Submitted;
         m.submission = Some(submission.clone());
         m.submitted_at = env.ledger().timestamp();
+        escrow.last_activity = m.submitted_at;
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
 
@@ -289,6 +293,8 @@ impl TrevloraEscrow {
         // delivered acceptably can still be refunded after its deadline.
         m.submission = None;
         m.submitted_at = 0;
+        // Sending work back gives the freelancer a fresh period to respond.
+        escrow.last_activity = env.ledger().timestamp();
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
 
@@ -381,6 +387,42 @@ impl TrevloraEscrow {
         Ok(())
     }
 
+    /// Client takes back a milestone the freelancer never delivered, once the freelancer has done
+    /// nothing for `INACTIVITY_PERIOD` (30 days). Unlike `claim_refund` it needs no deadline. It
+    /// never touches a submitted or disputed milestone, so it cannot be used to dodge paying for
+    /// delivered work.
+    pub fn claim_inactive_refund(env: Env, escrow_id: u64, milestone: u32) -> Result<(), Error> {
+        let mut escrow = load_funded(&env, escrow_id)?;
+        escrow.client.require_auth();
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Pending || m.submission.is_some() {
+            return Err(Error::InvalidMilestoneState);
+        }
+        let due = escrow
+            .last_activity
+            .checked_add(INACTIVITY_PERIOD)
+            .ok_or(Error::InvalidAmount)?;
+        if env.ledger().timestamp() < due {
+            return Err(Error::InactivityPeriodNotElapsed);
+        }
+        let amount = m.amount;
+        m.status = MilestoneStatus::Refunded;
+        escrow.milestones.set(milestone, m);
+        let client = escrow.client.clone();
+        pay(&env, &mut escrow, &client, amount, false)?;
+
+        MilestoneRefunded {
+            escrow_id,
+            milestone,
+            amount,
+        }
+        .publish(&env);
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
+        Ok(())
+    }
+
     /// Client or freelancer freezes a milestone that is not yet settled.
     pub fn raise_dispute(
         env: Env,
@@ -403,6 +445,7 @@ impl TrevloraEscrow {
         }
         m.status = MilestoneStatus::Disputed;
         m.disputed_by = Some(caller.clone());
+        m.disputed_at = env.ledger().timestamp();
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
 
@@ -451,6 +494,56 @@ impl TrevloraEscrow {
             return Err(Error::Unauthorized);
         }
 
+        let to_client = m.amount - to_freelancer;
+        m.status = MilestoneStatus::Resolved;
+        escrow.milestones.set(milestone, m);
+        let (client, freelancer) = (escrow.client.clone(), escrow.freelancer.clone());
+        pay(&env, &mut escrow, &freelancer, to_freelancer, true)?;
+        pay(&env, &mut escrow, &client, to_client, false)?;
+
+        DisputeResolved {
+            escrow_id,
+            milestone,
+            resolved_by: caller,
+            to_freelancer,
+            to_client,
+        }
+        .publish(&env);
+        finish_if_done(&env, &mut escrow);
+        save_escrow(&env, &escrow);
+        Ok(())
+    }
+
+    /// End a dispute nobody resolved within `DISPUTE_TIMEOUT` (14 days) by splitting the milestone
+    /// evenly. If the amount is odd, the extra unit goes to the client. The client, the freelancer
+    /// or the arbiter may call it. Until it is called the usual `resolve_dispute` rules still apply,
+    /// so an arbiter who answers late can still decide.
+    pub fn resolve_expired_dispute(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        caller: Address,
+    ) -> Result<(), Error> {
+        caller.require_auth();
+        let mut escrow = load_funded(&env, escrow_id)?;
+        let is_arbiter = escrow.arbiter.as_ref() == Some(&caller);
+        if caller != escrow.client && caller != escrow.freelancer && !is_arbiter {
+            return Err(Error::Unauthorized);
+        }
+
+        let mut m = get_milestone(&escrow, milestone)?;
+        if m.status != MilestoneStatus::Disputed {
+            return Err(Error::InvalidMilestoneState);
+        }
+        let due = m
+            .disputed_at
+            .checked_add(DISPUTE_TIMEOUT)
+            .ok_or(Error::InvalidAmount)?;
+        if env.ledger().timestamp() < due {
+            return Err(Error::DisputeTimeoutNotElapsed);
+        }
+
+        let to_freelancer = m.amount / 2;
         let to_client = m.amount - to_freelancer;
         m.status = MilestoneStatus::Resolved;
         escrow.milestones.set(milestone, m);

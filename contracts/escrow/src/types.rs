@@ -11,6 +11,14 @@ pub const MAX_TITLE_BYTES: u32 = 128;
 /// Longest allowed review period: 90 days, in seconds.
 pub const MAX_REVIEW_PERIOD: u64 = 90 * 24 * 60 * 60;
 
+/// How long the freelancer may be silent before the client can take back a milestone that was
+/// never delivered: 30 days, in seconds. Fixed for every escrow so neither party can bargain it away.
+pub const INACTIVITY_PERIOD: u64 = 30 * 24 * 60 * 60;
+
+/// How long a dispute may stay unresolved before either party (or the arbiter) can split the
+/// milestone evenly: 14 days, in seconds.
+pub const DISPUTE_TIMEOUT: u64 = 14 * 24 * 60 * 60;
+
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EscrowStatus {
@@ -73,6 +81,8 @@ pub struct Milestone {
     pub submitted_at: u64,
     /// Who raised the dispute, if any.
     pub disputed_by: Option<Address>,
+    /// Ledger time the dispute was raised, `0` if none.
+    pub disputed_at: u64,
 }
 
 #[contracttype]
@@ -97,6 +107,9 @@ pub struct Escrow {
     pub refunded_amount: i128,
     pub status: EscrowStatus,
     pub created_at: u64,
+    /// Ledger time of the last freelancer-side activity: funding, a submission, or the client's
+    /// rejection that sent work back. The client's exit for an absent freelancer counts from here.
+    pub last_activity: u64,
     pub milestones: Vec<Milestone>,
 }
 

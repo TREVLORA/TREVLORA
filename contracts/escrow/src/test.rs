@@ -2022,3 +2022,260 @@ fn extend_token_keeps_listed_tokens_and_never_lists_new_ones() {
     assert!(!s.escrow.is_token_allowed(&other));
     assert!(s.env.auths().is_empty());
 }
+
+// ----------------------------------------------------------------------
+// B-08: the client's exit from a silent freelancer, and the dispute timeout
+// ----------------------------------------------------------------------
+
+/// Funded, no deadlines, no arbiter, milestones of the given amounts. Created at t = 1_000.
+fn funded_plain(s: &Setup, amounts: &[i128]) -> u64 {
+    let e = &s.env;
+    let mut list = vec![e];
+    for (i, a) in amounts.iter().enumerate() {
+        list.push_back(ms(e, if i == 0 { "a" } else { "b" }, *a, 0));
+    }
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &0u64,
+        &list,
+    );
+    s.escrow.fund_escrow(&id);
+    id
+}
+
+const THIRTY_DAYS: u64 = 30 * DAY;
+const FOURTEEN_DAYS: u64 = 14 * DAY;
+
+#[test]
+fn client_can_take_back_an_undelivered_milestone_after_30_days_of_silence() {
+    let s = setup(); // funded at t = 1_000
+    let id = funded_plain(&s, &[100, 50]);
+
+    at(&s, 1_000 + THIRTY_DAYS - 1);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InactivityPeriodNotElapsed))
+    );
+
+    at(&s, 1_000 + THIRTY_DAYS);
+    s.escrow.claim_inactive_refund(&id, &0);
+    assert_eq!(s.token.balance(&s.client), 10_000 - 150 + 100);
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Refunded
+    );
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Funded);
+
+    // The last milestone completes the escrow.
+    s.escrow.claim_inactive_refund(&id, &1);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+    assert_eq!(s.token.balance(&s.client), 10_000);
+}
+
+#[test]
+fn the_inactivity_exit_needs_the_client_and_a_funded_escrow() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &0u64,
+        &vec![e, ms(e, "a", 100, 0)],
+    );
+    at(&s, 1_000 + THIRTY_DAYS);
+    // Not funded yet.
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+    s.escrow.fund_escrow(&id);
+    // Funding itself counts as activity, so the clock restarts at funding.
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InactivityPeriodNotElapsed))
+    );
+    at(&s, 1_000 + 2 * THIRTY_DAYS);
+    s.escrow.claim_inactive_refund(&id, &0);
+    // It is the client who must sign.
+    assert_eq!(s.env.auths()[0].0, s.client);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&99, &0),
+        Err(Ok(Error::EscrowNotFound))
+    );
+}
+
+#[test]
+fn a_submitted_milestone_is_never_taken_back_this_way() {
+    let s = setup();
+    let id = funded_plain(&s, &[100, 100]);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 5));
+    at(&s, 1_000 + 2 * THIRTY_DAYS);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    // The untouched one can be taken back, the delivered one still awaits its review.
+    s.escrow.claim_inactive_refund(&id, &1);
+    s.escrow.approve_milestone(&id, &0, &hash(&s.env, 5));
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+}
+
+#[test]
+fn a_disputed_milestone_is_never_taken_back_this_way() {
+    let s = setup();
+    let id = funded_plain(&s, &[100]);
+    s.escrow.raise_dispute(&id, &0, &s.client);
+    at(&s, 1_000 + 2 * THIRTY_DAYS);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn freelancer_activity_and_a_rejection_restart_the_30_day_clock() {
+    let s = setup();
+    let id = funded_plain(&s, &[100, 100]);
+
+    // Day 20: the freelancer submits milestone 0, so the clock restarts for milestone 1.
+    at(&s, 1_000 + 20 * DAY);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 5));
+    at(&s, 1_000 + 31 * DAY);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &1),
+        Err(Ok(Error::InactivityPeriodNotElapsed))
+    );
+
+    // Day 40: the client rejects, which restarts it again.
+    at(&s, 1_000 + 40 * DAY);
+    s.escrow.reject_submission(&id, &0);
+    at(&s, 1_000 + 69 * DAY);
+    assert_eq!(
+        s.escrow.try_claim_inactive_refund(&id, &0),
+        Err(Ok(Error::InactivityPeriodNotElapsed))
+    );
+    at(&s, 1_000 + 70 * DAY);
+    s.escrow.claim_inactive_refund(&id, &0);
+    s.escrow.claim_inactive_refund(&id, &1);
+    assert_eq!(s.token.balance(&s.client), 10_000);
+}
+
+#[test]
+fn an_unresolved_dispute_is_split_evenly_after_14_days() {
+    let s = setup();
+    let id = funded_plain(&s, &[101]);
+    s.escrow.raise_dispute(&id, &0, &s.freelancer); // at t = 1_000
+
+    at(&s, 1_000 + FOURTEEN_DAYS - 1);
+    assert_eq!(
+        s.escrow.try_resolve_expired_dispute(&id, &0, &s.client),
+        Err(Ok(Error::DisputeTimeoutNotElapsed))
+    );
+
+    at(&s, 1_000 + FOURTEEN_DAYS);
+    s.escrow.resolve_expired_dispute(&id, &0, &s.client);
+    // 101 splits 50 to the freelancer and 51 to the client: the odd unit goes to the client.
+    assert_eq!(s.token.balance(&s.freelancer), 50);
+    assert_eq!(s.token.balance(&s.client), 10_000 - 101 + 51);
+    assert_eq!(s.token.balance(&s.escrow.address), 0);
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Resolved
+    );
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+}
+
+#[test]
+fn the_dispute_timeout_can_be_used_by_each_party_and_the_arbiter_but_not_a_stranger() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 0),
+        &0u64,
+        &vec![
+            e,
+            ms(e, "a", 100, 0),
+            ms(e, "b", 100, 0),
+            ms(e, "c", 100, 0),
+        ],
+    );
+    s.escrow.fund_escrow(&id);
+    for i in 0..3u32 {
+        s.escrow.raise_dispute(&id, &i, &s.client);
+    }
+    at(&s, 1_000 + FOURTEEN_DAYS);
+    let stranger = Address::generate(e);
+    assert_eq!(
+        s.escrow.try_resolve_expired_dispute(&id, &0, &stranger),
+        Err(Ok(Error::Unauthorized))
+    );
+    s.escrow.resolve_expired_dispute(&id, &0, &s.client);
+    s.escrow.resolve_expired_dispute(&id, &1, &s.freelancer);
+    s.escrow.resolve_expired_dispute(&id, &2, &s.arbiter);
+    assert_eq!(s.token.balance(&s.freelancer), 150);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Completed);
+}
+
+#[test]
+fn the_dispute_timeout_needs_a_dispute_and_cannot_run_twice() {
+    let s = setup();
+    let id = funded_plain(&s, &[100, 100]);
+    at(&s, 1_000 + 2 * FOURTEEN_DAYS);
+    // Not disputed.
+    assert_eq!(
+        s.escrow.try_resolve_expired_dispute(&id, &0, &s.client),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+    s.escrow.raise_dispute(&id, &0, &s.client);
+    // The clock starts when the dispute is raised, not when the escrow was funded.
+    assert_eq!(
+        s.escrow.try_resolve_expired_dispute(&id, &0, &s.client),
+        Err(Ok(Error::DisputeTimeoutNotElapsed))
+    );
+    at(&s, 1_000 + 2 * FOURTEEN_DAYS + FOURTEEN_DAYS);
+    s.escrow.resolve_expired_dispute(&id, &0, &s.client);
+    assert_eq!(
+        s.escrow.try_resolve_expired_dispute(&id, &0, &s.client),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn an_arbiter_can_still_decide_after_the_timeout_until_someone_splits_it() {
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 0),
+        &0u64,
+        &vec![e, ms(e, "a", 100, 0)],
+    );
+    s.escrow.fund_escrow(&id);
+    s.escrow.raise_dispute(&id, &0, &s.freelancer);
+    at(&s, 1_000 + FOURTEEN_DAYS + DAY);
+    s.escrow.resolve_dispute(&id, &0, &s.arbiter, &90);
+    assert_eq!(s.token.balance(&s.freelancer), 90);
+}
+
+#[test]
+fn the_freelancer_can_still_cancel_a_funded_escrow_and_refund_everything() {
+    let s = setup();
+    let id = funded_plain(&s, &[100]);
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    assert_eq!(s.token.balance(&s.client), 10_000);
+}
