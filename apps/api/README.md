@@ -45,7 +45,9 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `SERVER_SECRET` | derived from `TOKEN_SECRET` | Optional Stellar secret key (`S...`) to use as the sign-in key instead. Needs no funds |
 | `HOME_DOMAIN` | `RENDER_EXTERNAL_HOSTNAME`, else `localhost`. Required in production | The API's host name, bound into sign-in challenges |
 | `ALLOWED_ORIGINS` | `http://localhost:3000` | Comma-separated CORS origins |
-| `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract |
+| `NETWORK` | `testnet` | `testnet` or `mainnet`. Sets the passphrase that sign-in challenges are bound to, and the default RPC. An unknown value stops startup |
+| `RPC_URL` | the network's public RPC | Another Stellar RPC provider for that network |
+| `TREVLORA_CONTRACT_ID` | the Testnet deployment | Documents are scoped to one contract. Required when `NETWORK` is not `testnet`. At startup the service reads the contract and refuses to run if it isn't on that network |
 | `DB_POOL_MAX` | `10` | Most PostgreSQL connections held open |
 | `DB_CONNECT_TIMEOUT_MS` | `5000` | How long to wait for a free connection |
 | `DB_IDLE_TIMEOUT_MS` | `30000` | How long an unused connection is kept |

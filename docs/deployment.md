@@ -33,7 +33,7 @@ See [`apps/api/README.md`](../apps/api/README.md) for every setting.
 
 1. Click **Deploy with Vercel** in the README (or Import Project, root directory `apps/web`). `apps/web/vercel.json` already sets the monorepo install and build commands.
 2. Set `NEXT_PUBLIC_TREVLORA_API_URL` to the API's `https://` URL from step 1.
-3. Optionally set `NEXT_PUBLIC_TREVLORA_CONTRACT_ID` to use your own contract deployment.
+3. Optionally set `NEXT_PUBLIC_TREVLORA_CONTRACT_ID` to use your own contract deployment. To use another network set `NEXT_PUBLIC_TREVLORA_NETWORK=mainnet` (and `NEXT_PUBLIC_TREVLORA_RPC_URL` for another provider); the contract id is then required. Set the API's `NETWORK` and `TREVLORA_CONTRACT_ID` to the same values, or its startup check will refuse to run.
 
 ## 3. Connect them
 
