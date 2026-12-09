@@ -1,5 +1,5 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { fromBaseUnits, MAX_TERMS_BYTES, MAX_TITLE_BYTES, toBaseUnits, utf8Length } from "@trevlora/sdk";
+import { containsNul, fromBaseUnits, MAX_TERMS_BYTES, MAX_TITLE_BYTES, toBaseUnits, utf8Length } from "@trevlora/sdk";
 
 export const MAX_MILESTONES = 20;
 
@@ -38,6 +38,7 @@ export function validateEscrowDraft(d: EscrowDraft, today: string): Record<strin
   }
 
   if (!d.terms.trim()) e.terms = "Describe the agreement. Only its fingerprint (hash) is stored on-chain.";
+  else if (containsNul(d.terms)) e.terms = "These terms contain a NUL character (U+0000), which can't be stored. Remove it, for example by retyping the text instead of pasting it.";
   else if (utf8Length(d.terms) > MAX_TERMS_BYTES) {
     // Longer terms would be recorded on-chain but could never be stored for the other parties.
     e.terms = `These terms are ${utf8Length(d.terms).toLocaleString("en-US")} bytes. The limit is ${MAX_TERMS_BYTES.toLocaleString("en-US")} (roughly that many English characters).`;

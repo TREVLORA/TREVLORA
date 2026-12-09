@@ -82,6 +82,15 @@ describe("validateEscrowDraft", () => {
   });
 });
 
+describe("NUL characters in terms", () => {
+  it("rejects terms the document service could not store", () => {
+    expect(validateEscrowDraft(draft({ terms: "Build\u0000 it" }), TODAY).terms).toMatch(/NUL/);
+  });
+  it("accepts ordinary terms", () => {
+    expect(validateEscrowDraft(draft(), TODAY).terms).toBeUndefined();
+  });
+});
+
 describe("draftTotal", () => {
   it("adds up valid amounts and skips the rest", () => {
     expect(

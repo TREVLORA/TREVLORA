@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canClaimAutoApproval, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, containsNul, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
@@ -367,7 +367,8 @@ function MilestoneRow({
   const [split, setSplit] = useState("");
   const outcome = settlement(m.amount, split);
   // Over the limit, the fingerprint would go on-chain and the text could never be stored for the client.
-  const deliveryTooLong = utf8Length(delivery) > MAX_DELIVERY_BYTES;
+  const deliveryHasNul = containsNul(delivery);
+  const deliveryTooLong = utf8Length(delivery) > MAX_DELIVERY_BYTES || deliveryHasNul;
   const funded = escrow.status === "Funded";
   const key = (a: string) => `${a}-${m.index}`;
   const id = escrow.id;
@@ -465,7 +466,7 @@ function MilestoneRow({
               <div className="min-w-60 flex-1">
                 <Field
                   label={m.status === "Submitted" ? "Replace delivery" : "Deliver this milestone"}
-                  error={deliveryTooLong ? `Too long: ${utf8Length(delivery).toLocaleString("en-US")} bytes. The limit is ${MAX_DELIVERY_BYTES.toLocaleString("en-US")}. Share a link to the work instead.` : undefined}
+                  error={deliveryHasNul ? "This text contains a NUL character (U+0000), which can't be stored. Remove it, for example by retyping instead of pasting." : deliveryTooLong ? `Too long: ${utf8Length(delivery).toLocaleString("en-US")} bytes. The limit is ${MAX_DELIVERY_BYTES.toLocaleString("en-US")}. Share a link to the work instead.` : undefined}
                   hint="A link or a note describing the work. Only its fingerprint goes on-chain. The text itself is shared privately with the client and any arbiter."
                 >
                   <Input value={delivery} onChange={(e) => setDelivery(e.target.value)} placeholder="https://…" />
