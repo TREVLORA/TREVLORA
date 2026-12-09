@@ -11,7 +11,7 @@ pnpm --filter @trevlora/web dev
 
 Set `NEXT_PUBLIC_TREVLORA_API_URL` if the API isn't at `http://localhost:8787`. Without the API the app still works, but the parties can't read each other's terms and deliveries.
 
-By default it uses the Testnet contract `CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF`. To point it at your own deployment, set `NEXT_PUBLIC_TREVLORA_CONTRACT_ID` (`./scripts/deploy-testnet.sh` writes it to `.env.testnet`).
+By default it uses the Testnet contract `CDCBCV3WNTF24QF35QAKP4DICSY2DB54TVJ2HKZX3IZL36LDAOV5ZCFN`. To point it at your own deployment, set `NEXT_PUBLIC_TREVLORA_CONTRACT_ID` (`./scripts/deploy-testnet.sh` writes it to `.env.testnet`).
 
 | Route | What it does |
 |---|---|

@@ -10,7 +10,7 @@ export const NETWORK: NetworkConfig = resolveNetwork(
   process.env.NEXT_PUBLIC_TREVLORA_RPC_URL || undefined,
 );
 
-const TESTNET_CONTRACT = "CB5OLCGZOYE6CPZJN4E5UM2V67LCCK2CIAHL3UZAQXMITBXMEFWORCIF";
+const TESTNET_CONTRACT = "CDCBCV3WNTF24QF35QAKP4DICSY2DB54TVJ2HKZX3IZL36LDAOV5ZCFN";
 if (NETWORK.name !== "testnet" && !process.env.NEXT_PUBLIC_TREVLORA_CONTRACT_ID) {
   // The built-in address is the Testnet deployment and does not exist elsewhere.
   throw new Error(`Set NEXT_PUBLIC_TREVLORA_CONTRACT_ID: the built-in contract is the Testnet deployment, not ${NETWORK.name}`);
