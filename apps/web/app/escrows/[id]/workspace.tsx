@@ -243,7 +243,7 @@ export function EscrowWorkspace() {
             ))}
           </section>
 
-          <History events={events} failed={eventsFailed} symbol={symbol} format={(n) => trevlora.format(n)} />
+          <History events={events} failed={eventsFailed} symbol={symbol} format={(n) => trevlora.format(n, escrow.token)} />
         </div>
 
         <aside className="min-w-0 space-y-6">
