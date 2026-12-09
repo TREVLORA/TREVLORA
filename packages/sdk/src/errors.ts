@@ -20,6 +20,7 @@ export type TrevloraErrorCode =
   | "InvalidMilestoneTitle"
   | "NoPendingAdmin"
   | "TransactionFailed"
+  | "TokenDecimalsUnreadable"
   | "UserRejected"
   | "NetworkRejected"
   | "TransactionPending";
@@ -68,6 +69,7 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   InvalidMilestoneTitle: "A milestone title must be between 1 and 128 bytes.",
   NoPendingAdmin: "No admin handover is waiting to be accepted.",
   TransactionFailed: "The transaction failed.",
+  TokenDecimalsUnreadable: "Could not read how many decimals this token uses, so amounts cannot be converted safely.",
   UserRejected: "Cancelled in your wallet. Nothing was sent.",
   NetworkRejected: "The network did not accept the transaction. Nothing happened, so it is safe to try again.",
   TransactionPending: "The transaction was sent but is not confirmed yet. Check its status before trying again, or you may do the same thing twice.",

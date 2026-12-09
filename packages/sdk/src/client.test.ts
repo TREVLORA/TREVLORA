@@ -35,6 +35,7 @@ function client(stub: Record<string, unknown>) {
   const t = new Trevlora({ contractId: CONTRACT, publicKey: CLIENT });
   Object.assign(t.contract as any, stub);
   Object.assign((t as any).reader, stub); // views go through the reader
+  (t as any).fetchDecimals = async () => 7; // the token contract is not reachable in unit tests
   return t;
 }
 
@@ -69,6 +70,48 @@ describe("reading without an account", () => {
   it("reuses one client when no wallet is connected", () => {
     const t = new Trevlora({ contractId: CONTRACT });
     expect((t as any).reader).toBe(t.contract);
+  });
+});
+
+describe("token decimals", () => {
+  it("reads 6-decimal amounts correctly", async () => {
+    const t = client({ get_escrow: async () => ok(rawEscrow({ total_amount: 3_000_000n, funded_amount: 3_000_000n, released_amount: 1_000_000n,
+      milestones: [{ title: "A", amount: 3_000_000n, deadline: 0n, status: MilestoneStatus.Pending, submission: undefined, submitted_at: 0n, disputed_by: undefined }] })) });
+    (t as any).fetchDecimals = async () => 6;
+    const e = await t.getEscrow(4);
+    expect(e.totalAmount).toBe("3");
+    expect(e.remainingAmount).toBe("2");
+    expect(e.milestones[0].amount).toBe("3");
+    expect(t.format(1_500_000n, "CTOKEN")).toBe("1.5");
+  });
+  it("converts a 6-decimal amount to base units when creating", async () => {
+    const create = vi.fn(async () => sentTx(1n));
+    const t = client({ create_escrow: create });
+    (t as any).fetchDecimals = async () => 6;
+    await t.createEscrow({ freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [{ title: "A", amount: "2.5" }] });
+    expect((create.mock.calls[0] as any)[0].milestones[0].amount).toBe(2_500_000n);
+    await expect(
+      t.createEscrow({ freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [{ title: "A", amount: "2.1234567" }] }),
+    ).rejects.toThrow(/more than 6 decimal/);
+  });
+  it("reads each token once and remembers it", async () => {
+    const t = client({});
+    const fetch = vi.fn(async () => 6);
+    (t as any).fetchDecimals = fetch;
+    await t.tokenDecimals("CTOKEN");
+    await t.tokenDecimals("CTOKEN");
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+  it("refuses a token whose decimals can't be read, and does not cache the failure", async () => {
+    const t = client({});
+    const fetch = vi.fn().mockRejectedValueOnce(new Error("rpc down")).mockResolvedValueOnce(7);
+    (t as any).fetchDecimals = fetch;
+    await expect(t.tokenDecimals("CTOKEN")).rejects.toMatchObject({ code: "TokenDecimalsUnreadable" });
+    expect(await t.tokenDecimals("CTOKEN")).toBe(7);
+  });
+  it("lets an explicit decimals option override the token", async () => {
+    const t = new Trevlora({ contractId: CONTRACT, publicKey: CLIENT, decimals: 4 });
+    expect(await t.tokenDecimals("CANY")).toBe(4);
   });
 });
 

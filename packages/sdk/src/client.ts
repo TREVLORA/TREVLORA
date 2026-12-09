@@ -8,6 +8,7 @@ import {
   type Milestone as RawMilestone,
 } from "./generated.js";
 import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
+import { readTokenDecimals } from "./token.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
@@ -31,7 +32,10 @@ export interface TrevloraOptions {
   publicKey?: string;
   /** Wallet signer. Required for any write. */
   signTransaction?: SignTransaction;
-  /** Token decimals used to convert human amounts. Defaults to 7 (USDC). */
+  /**
+   * Force one decimals value for every token. Normally leave it out: each token's own `decimals()`
+   * is read from its contract and cached, and a token that can't be read is refused.
+   */
   decimals?: number;
   /** Allow plain-HTTP RPC (local development only). */
   allowHttp?: boolean;
@@ -129,12 +133,13 @@ export class Trevlora {
   private readonly reader: EscrowContract;
   readonly contractId: string;
   readonly rpc: rpc.Server;
-  private readonly decimals: number;
+  private readonly decimalsOverride?: number;
+  private readonly decimalsByToken = new Map<string, number>();
   private readonly publicKey?: string;
 
   constructor(opts: TrevloraOptions) {
     this.network = opts.network ?? TESTNET;
-    this.decimals = opts.decimals ?? STELLAR_DECIMALS;
+    this.decimalsOverride = opts.decimals;
     this.publicKey = opts.publicKey;
     this.contractId = opts.contractId;
     this.rpc = new rpc.Server(this.network.rpcUrl, { allowHttp: opts.allowHttp });
@@ -160,6 +165,7 @@ export class Trevlora {
 
   async createEscrow(p: CreateEscrowParams): Promise<TxResult<bigint>> {
     const client = p.client ?? this.requireAccount();
+    const decimals = await this.tokenDecimals(p.token);
     const tx = await this.contract.create_escrow({
       client,
       freelancer: p.freelancer,
@@ -169,7 +175,7 @@ export class Trevlora {
       review_period: BigInt(p.reviewPeriod ?? 0),
       milestones: p.milestones.map((m) => ({
         title: m.title,
-        amount: toBaseUnits(m.amount, this.decimals),
+        amount: toBaseUnits(m.amount, decimals),
         deadline: m.deadline === undefined ? 0n : BigInt(toUnixSeconds(m.deadline)),
       })),
     });
@@ -242,12 +248,13 @@ export class Trevlora {
 
   /** Settle a dispute. `toFreelancer` is a human amount; the rest goes to the client. */
   async resolveDispute(escrowId: bigint | number, milestone: number, toFreelancer: string | number) {
+    const decimals = await this.tokenDecimals((await this.getEscrow(escrowId)).token);
     return this.contract
       .resolve_dispute({
         escrow_id: BigInt(escrowId),
         milestone,
         caller: this.requireAccount(),
-        to_freelancer: toBaseUnits(toFreelancer, this.decimals),
+        to_freelancer: toBaseUnits(toFreelancer, decimals),
       })
       .then((tx) => this.send(tx));
   }
@@ -264,7 +271,8 @@ export class Trevlora {
     const tx = await this.reader.get_escrow({ escrow_id: BigInt(escrowId) });
     const res = tx.result;
     if (res.isErr()) throw this.toError(res.unwrapErr());
-    return this.view(res.unwrap());
+    const raw = res.unwrap();
+    return this.view(raw, await this.tokenDecimals(raw.token));
   }
 
   async escrowCount(): Promise<number> {
@@ -326,9 +334,33 @@ export class Trevlora {
     });
   }
 
-  /** Convert raw base units (e.g. from event data) to a decimal string. */
-  format(units: bigint): string {
-    return fromBaseUnits(units, this.decimals);
+  /**
+   * Convert raw base units (e.g. from event data) to a decimal string. Pass the escrow's `token`
+   * for one that doesn't use 7 decimals; its decimals are known once `getEscrow` has read it.
+   */
+  format(units: bigint, token?: string): string {
+    const known = token ? this.decimalsByToken.get(token) : undefined;
+    return fromBaseUnits(units, this.decimalsOverride ?? known ?? STELLAR_DECIMALS);
+  }
+
+  /** How many decimals `token` uses, read from the token contract once and then remembered. */
+  async tokenDecimals(token: string): Promise<number> {
+    if (this.decimalsOverride !== undefined) return this.decimalsOverride;
+    const cached = this.decimalsByToken.get(token);
+    if (cached !== undefined) return cached;
+    let value: number;
+    try {
+      value = await this.fetchDecimals(token);
+    } catch (e) {
+      throw new TrevloraError("TokenDecimalsUnreadable", undefined, e);
+    }
+    this.decimalsByToken.set(token, value);
+    return value;
+  }
+
+  /** The network read behind `tokenDecimals`. */
+  protected fetchDecimals(token: string): Promise<number> {
+    return readTokenDecimals(this.rpc, this.network.networkPassphrase, token);
   }
 
   /**
@@ -421,8 +453,8 @@ export class Trevlora {
     };
   }
 
-  private view(e: RawEscrow): EscrowView {
-    const fmt = (n: bigint) => fromBaseUnits(n, this.decimals);
+  private view(e: RawEscrow, decimals: number): EscrowView {
+    const fmt = (n: bigint) => fromBaseUnits(n, decimals);
     return {
       id: e.id,
       client: e.client,
