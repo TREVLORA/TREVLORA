@@ -10,6 +10,7 @@ import {
 import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { readTokenDecimals } from "./token.js";
 import { retryOnRateLimit } from "./retry.js";
+import { validateCreateEscrow } from "./validate.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
@@ -177,6 +178,7 @@ export class Trevlora {
 
   async createEscrow(p: CreateEscrowParams): Promise<TxResult<bigint>> {
     const client = p.client ?? this.requireAccount();
+    validateCreateEscrow(p);
     const decimals = await this.tokenDecimals(p.token);
     const tx = await this.contract.create_escrow({
       client,
@@ -187,7 +189,7 @@ export class Trevlora {
       review_period: BigInt(p.reviewPeriod ?? 0),
       milestones: p.milestones.map((m) => ({
         title: m.title,
-        amount: toBaseUnits(m.amount, decimals),
+        amount: positive(toBaseUnits(m.amount, decimals)),
         deadline: m.deadline === undefined ? 0n : BigInt(toUnixSeconds(m.deadline)),
       })),
     });
@@ -524,6 +526,12 @@ export class Trevlora {
       })),
     };
   }
+}
+
+/** A milestone amount must be more than zero; the contract refuses 0 and the wallet should not be asked first. */
+function positive(units: bigint): bigint {
+  if (units <= 0n) throw new TrevloraError("InvalidAmount");
+  return units;
 }
 
 /** True for the Stellar SDK's "restore some contract state first" failure. */

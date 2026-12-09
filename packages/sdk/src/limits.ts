@@ -6,6 +6,10 @@
 
 /** Longest milestone title the contract accepts, in UTF-8 bytes. Matches `MAX_TITLE_BYTES` in the contract. */
 export const MAX_TITLE_BYTES = 128;
+/** Most milestones an escrow can have. Matches `MAX_MILESTONES` in the contract. */
+export const MAX_MILESTONES = 20;
+/** Longest review period the contract accepts, in seconds (90 days). Matches `MAX_REVIEW_PERIOD` in the contract. */
+export const MAX_REVIEW_PERIOD_SECONDS = 90 * 24 * 60 * 60;
 /** Longest agreement text the document service stores, in UTF-8 bytes. */
 export const MAX_TERMS_BYTES = 50_000;
 /** Longest delivery text the document service stores, in UTF-8 bytes. */

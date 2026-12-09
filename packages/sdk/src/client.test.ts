@@ -482,3 +482,15 @@ describe("archived escrows", () => {
     await expect(t.restoreEscrow(4)).rejects.toThrow();
   });
 });
+
+describe("createEscrow validates before building a transaction", () => {
+  it("throws a typed error and never reaches the contract", async () => {
+    const create = vi.fn();
+    const t = client({ create_escrow: create });
+    await expect(t.createEscrow({ freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [] }))
+      .rejects.toMatchObject({ code: "InvalidMilestoneCount" });
+    await expect(t.createEscrow({ freelancer: FREELANCER, token: "CTOKEN", terms: "x", milestones: [{ title: "A", amount: "0" }] }))
+      .rejects.toMatchObject({ code: "InvalidAmount" });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
