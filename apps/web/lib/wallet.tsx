@@ -104,6 +104,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       address
         ? new TrevloraDocs({
             apiUrl: API_URL,
+            networkPassphrase: NETWORK.networkPassphrase,
             publicKey: address,
             storage: sessionStorage,
             signTransaction: async (xdr, opts) => {
