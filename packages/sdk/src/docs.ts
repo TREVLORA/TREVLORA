@@ -83,9 +83,34 @@ export class TrevloraDocs {
     return tx.toXDR();
   }
 
+  /**
+   * Forget the session here, and tell the service to end it so a copy of the token stops working.
+   * The service call is best effort: signing out here never waits for it or fails because of it.
+   */
   signOut(): void {
+    const token = this.token;
     this.token = null;
     this.opts.storage?.removeItem(this.storageKey);
+    if (token) void this.revoke(token, "/auth/logout");
+  }
+
+  /** End every session this wallet has on the service, on every device. Needs a live session. */
+  async signOutEverywhere(): Promise<void> {
+    await this.fetch("/auth/logout-all", { method: "POST", body: {} });
+    this.token = null;
+    this.opts.storage?.removeItem(this.storageKey);
+  }
+
+  private async revoke(token: string, path: string): Promise<void> {
+    try {
+      await fetch(this.opts.apiUrl.replace(/\/$/, "") + path, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(5_000),
+      });
+    } catch {
+      // Best effort: the token still expires by itself.
+    }
   }
 
   /** Any party (client, freelancer or arbiter). `content` must be exactly the text whose hash was passed to `createEscrow`. */

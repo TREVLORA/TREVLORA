@@ -120,3 +120,41 @@ describe("TrevloraDocs safeguards", () => {
     await expect(docs.signIn()).rejects.toMatchObject({ status: 408 });
   });
 });
+
+describe("TrevloraDocs sign-out", () => {
+  const signedIn = async () => {
+    const calls: { url: string; auth?: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url, auth: (init?.headers as Record<string, string> | undefined)?.Authorization });
+      return new Response(JSON.stringify({ ok: true, ended: 2 }), { status: 200 });
+    }));
+    const store = new Map<string, string>();
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
+    storage.setItem(`trevlora:session:https://api.test:${user.publicKey()}`, "tok");
+    const docs = new TrevloraDocs({ apiUrl: "https://api.test", publicKey: user.publicKey(), signTransaction: vi.fn(), storage });
+    return { docs, calls, store };
+  };
+
+  it("forgets the session at once and asks the service to end it", async () => {
+    const { docs, calls, store } = await signedIn();
+    docs.signOut();
+    expect(docs.signedIn).toBe(false);
+    expect(store.size).toBe(0);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(calls).toEqual([{ url: "https://api.test/auth/logout", auth: "Bearer tok" }]);
+  });
+
+  it("does not fail when the service can't be reached", async () => {
+    const { docs } = await signedIn();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
+    expect(() => docs.signOut()).not.toThrow();
+    expect(docs.signedIn).toBe(false);
+  });
+
+  it("signOutEverywhere ends all sessions and forgets this one", async () => {
+    const { docs, calls } = await signedIn();
+    await docs.signOutEverywhere();
+    expect(calls[0].url).toBe("https://api.test/auth/logout-all");
+    expect(docs.signedIn).toBe(false);
+  });
+});
