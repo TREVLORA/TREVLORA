@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, MAX_TITLE_BYTES, utf8Length } from "./limits.js";
+import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, MAX_TITLE_BYTES, containsNul, utf8Length } from "./limits.js";
 
 describe("limits", () => {
   it("counts bytes, not characters", () => {
@@ -9,6 +9,13 @@ describe("limits", () => {
     expect(utf8Length("€")).toBe(3);
     expect(utf8Length("😀")).toBe(4);
     expect(utf8Length("")).toBe(0);
+  });
+
+  it("finds a NUL character anywhere in the text", () => {
+    expect(containsNul("abc")).toBe(false);
+    expect(containsNul("")).toBe(false);
+    expect(containsNul("a\u0000b")).toBe(true);
+    expect(containsNul("\u0000")).toBe(true);
   });
 
   it("keeps the title limit in step with the contract", () => {

@@ -15,3 +15,12 @@ export const MAX_DELIVERY_BYTES = 10_000;
 export function utf8Length(text: string): number {
   return new TextEncoder().encode(text).length;
 }
+
+/**
+ * True if `text` contains a NUL character (U+0000). The document service stores text in
+ * PostgreSQL, which cannot hold one, so such text is refused. Checking first matters for terms:
+ * their hash would be recorded on-chain and the text could then never be stored.
+ */
+export function containsNul(text: string): boolean {
+  return text.includes("\u0000");
+}
