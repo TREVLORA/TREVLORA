@@ -1879,3 +1879,105 @@ fn using_an_escrow_also_renews_the_contract_instance() {
     s.escrow.get_escrow(&id);
     assert_eq!(ttl(), BUMP_AMOUNT, "so does a read");
 }
+
+#[test]
+fn escrow_created_carries_the_arbiter_review_period_and_terms_hash() {
+    use crate::events::EscrowCreated;
+    use soroban_sdk::{testutils::Events as _, Event as _};
+
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &Some(s.arbiter.clone()),
+        &hash(e, 7),
+        &DAY,
+        &vec![e, ms(e, "a", 60, 0), ms(e, "b", 40, 0)],
+    );
+    // Read right away: a later call would replace these events.
+    let ours = e.events().all().filter_by_contract(&s.escrow.address);
+    let ev = ours.events();
+    assert_eq!(
+        ev[ev.len() - 1],
+        EscrowCreated {
+            escrow_id: id,
+            client: s.client.clone(),
+            freelancer: s.freelancer.clone(),
+            token: s.token.address.clone(),
+            total_amount: 100,
+            arbiter: Some(s.arbiter.clone()),
+            review_period: DAY,
+            terms_hash: hash(e, 7),
+        }
+        .to_xdr(e, &s.escrow.address)
+    );
+}
+
+#[test]
+fn escrow_created_says_so_when_there_is_no_arbiter_and_no_review_period() {
+    use crate::events::EscrowCreated;
+    use soroban_sdk::{testutils::Events as _, Event as _};
+
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 1),
+        &0u64,
+        &vec![e, ms(e, "a", 10, 0)],
+    );
+    let ours = e.events().all().filter_by_contract(&s.escrow.address);
+    let ev = ours.events();
+    assert_eq!(
+        ev[ev.len() - 1],
+        EscrowCreated {
+            escrow_id: id,
+            client: s.client.clone(),
+            freelancer: s.freelancer.clone(),
+            token: s.token.address.clone(),
+            total_amount: 10,
+            arbiter: None,
+            review_period: 0,
+            terms_hash: hash(e, 1),
+        }
+        .to_xdr(e, &s.escrow.address)
+    );
+}
+
+#[test]
+fn admin_handover_emits_an_event_at_each_step() {
+    use crate::events::{AdminChanged, AdminProposed};
+    use soroban_sdk::{testutils::Events as _, Event as _};
+
+    let s = setup();
+    let new_admin = Address::generate(&s.env);
+
+    s.escrow.propose_admin(&new_admin);
+    let ours = s.env.events().all().filter_by_contract(&s.escrow.address);
+    let ev = ours.events();
+    assert_eq!(
+        ev[ev.len() - 1],
+        AdminProposed {
+            new_admin: new_admin.clone(),
+            admin: s.admin.clone(),
+        }
+        .to_xdr(&s.env, &s.escrow.address)
+    );
+
+    s.escrow.accept_admin();
+    let ours = s.env.events().all().filter_by_contract(&s.escrow.address);
+    let ev = ours.events();
+    assert_eq!(
+        ev[ev.len() - 1],
+        AdminChanged {
+            new_admin,
+            old_admin: s.admin.clone(),
+        }
+        .to_xdr(&s.env, &s.escrow.address)
+    );
+}

@@ -62,18 +62,26 @@ impl TrevloraEscrow {
     /// account calls `accept_admin`, so a mistyped address cannot lock the
     /// allowlist. Calling it again replaces the pending address.
     pub fn propose_admin(env: Env, new_admin: Address) {
-        get_admin(&env).require_auth();
+        let admin = get_admin(&env);
+        admin.require_auth();
         set_pending_admin(&env, &new_admin);
         bump_instance(&env);
+        AdminProposed { new_admin, admin }.publish(&env);
     }
 
     /// Complete a handover started with `propose_admin`. Signed by the proposed admin.
     pub fn accept_admin(env: Env) -> Result<(), Error> {
         let pending = get_pending_admin(&env).ok_or(Error::NoPendingAdmin)?;
         pending.require_auth();
+        let old_admin = get_admin(&env);
         set_admin(&env, &pending);
         clear_pending_admin(&env);
         bump_instance(&env);
+        AdminChanged {
+            new_admin: pending,
+            old_admin,
+        }
+        .publish(&env);
         Ok(())
     }
 
@@ -161,9 +169,9 @@ impl TrevloraEscrow {
             id,
             client: client.clone(),
             freelancer: freelancer.clone(),
-            arbiter,
+            arbiter: arbiter.clone(),
             token: token.clone(),
-            terms_hash,
+            terms_hash: terms_hash.clone(),
             review_period,
             total_amount: total,
             funded_amount: 0,
@@ -182,6 +190,9 @@ impl TrevloraEscrow {
             freelancer,
             token,
             total_amount: total,
+            arbiter,
+            review_period,
+            terms_hash,
         }
         .publish(&env);
         Ok(id)
@@ -200,8 +211,9 @@ impl TrevloraEscrow {
         let before = token.balance(&contract);
         token.transfer(&escrow.client, &contract, &escrow.total_amount);
         let after = token.balance(&contract);
-        // Reject fee-on-transfer or otherwise misbehaving tokens.
-        if after - before != escrow.total_amount {
+        // Reject fee-on-transfer or otherwise misbehaving tokens. `checked_sub` so that a token
+        // reporting a nonsensical balance is refused instead of wrapping.
+        if after.checked_sub(before) != Some(escrow.total_amount) {
             return Err(Error::TransferMismatch);
         }
 
