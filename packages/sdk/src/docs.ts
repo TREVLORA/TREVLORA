@@ -165,11 +165,12 @@ export class TrevloraDocs {
   /**
    * Escrows the indexer has stored for `party` (any role), newest first. No sign-in needed: it is
    * public chain data. Throws a `TrevloraApiError` (503 when the server runs no indexer), so a
-   * caller can fall back to reading the chain. `indexedLedger` is how far the indexer has read.
+   * caller can fall back to reading the chain. `indexedLedger` is how far the indexer has read, and
+   * `newestIndexedId` is the highest escrow id it knows of, so a caller can read newer ones itself.
    */
-  async indexedEscrows(party: string, opts: { limit?: number } = {}): Promise<{ escrows: IndexedEscrow[]; indexedLedger: number | null }> {
+  async indexedEscrows(party: string, opts: { limit?: number } = {}): Promise<{ escrows: IndexedEscrow[]; indexedLedger: number | null; newestIndexedId: number }> {
     const q = new URLSearchParams({ party, ...(opts.limit ? { limit: String(opts.limit) } : {}) });
-    return (await (await this.fetch(`/indexer/escrows?${q}`, { auth: false })).json()) as { escrows: IndexedEscrow[]; indexedLedger: number | null };
+    return (await (await this.fetch(`/indexer/escrows?${q}`, { auth: false })).json()) as { escrows: IndexedEscrow[]; indexedLedger: number | null; newestIndexedId: number };
   }
 
   /** The stored history of an escrow, oldest first. Unlike the RPC node it keeps events older than about 7 days. */
