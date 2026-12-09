@@ -46,7 +46,7 @@ function NavList({ active, mobile }: { active?: string; mobile?: boolean }) {
 }
 
 export function Header() {
-  const { address, connecting, connect, disconnect } = useWallet();
+  const { address, connecting, connect, disconnect, networkWarning } = useWallet();
   const toast = useToast();
 
   return (
@@ -72,6 +72,11 @@ export function Header() {
           />
         </div>
       </div>
+      {networkWarning && (
+        <p role="alert" className="border-t border-amber-200 bg-amber-50 px-4 py-2 text-center text-sm text-amber-900">
+          {networkWarning}
+        </p>
+      )}
       <nav aria-label="Main" className="flex gap-1 border-t border-slate-100 px-2 py-1 sm:hidden">
         <Suspense fallback={<NavList mobile />}>
           <NavLinks mobile />

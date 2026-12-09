@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Trevlora, TrevloraDocs } from "@trevlora/sdk";
 import { clearSessions } from "./local-data";
+import { networkProblem, parseSavedWallet } from "./wallet-state";
 import { API_URL, CONTRACT_ID, NETWORK } from "./config";
 import { setTxPhase } from "./tx-status";
 
@@ -13,6 +14,8 @@ interface WalletState {
   connecting: boolean;
   connect: () => Promise<void>;
   disconnect: () => Promise<void>;
+  /** Set when the wallet reports a different network than the app uses. */
+  networkWarning: string | null;
   /** Client bound to the connected wallet (read-only when disconnected). */
   trevlora: Trevlora;
   /** Document service client for the connected wallet; null when disconnected. */
@@ -23,6 +26,7 @@ const WalletContext = createContext<WalletState | null>(null);
 const STORAGE_KEY = "trevlora:wallet";
 
 let kitPromise: Promise<Kit> | null = null;
+let unsubscribe: (() => void) | null = null;
 
 /** The kit touches `window`, so load and initialise it only in the browser. */
 function loadKit(selectedWalletId?: string): Promise<Kit> {
@@ -44,20 +48,39 @@ function loadKit(selectedWalletId?: string): Promise<Kit> {
 export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
+  const [networkWarning, setNetworkWarning] = useState<string | null>(null);
+
+  /** Follow the wallet: a switched account or network must change the page, not just the next signature. */
+  const follow = useCallback(async (kit: Kit) => {
+    const { KitEventType } = await import("@creit.tech/stellar-wallets-kit");
+    unsubscribe?.();
+    unsubscribe = kit.on(KitEventType.STATE_UPDATED, (e) => {
+      const { address: next, networkPassphrase } = e.payload;
+      // No address means the wallet locked or disconnected: stop acting as that account.
+      setAddress(next ?? null);
+      setNetworkWarning(networkProblem(NETWORK.networkPassphrase, networkPassphrase, NETWORK.name));
+    });
+  }, []);
 
   // Reconnect silently to the wallet used last time.
   useEffect(() => {
-    const saved = localStorage.getItem(STORAGE_KEY);
-    if (!saved) return;
-    const { walletId } = JSON.parse(saved) as { walletId: string };
-    loadKit(walletId)
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw === null) return;
+    const saved = parseSavedWallet(raw);
+    if (!saved) {
+      // A damaged value must not stop the app starting.
+      localStorage.removeItem(STORAGE_KEY);
+      return;
+    }
+    loadKit(saved.walletId)
       .then(async (kit) => {
         // getAddress() only reads the kit's in-memory state, which is empty after a reload.
         const { address } = await kit.fetchAddress();
         setAddress(address);
+        await follow(kit);
       })
       .catch(() => localStorage.removeItem(STORAGE_KEY));
-  }, []);
+  }, [follow]);
 
   const connect = useCallback(async () => {
     setConnecting(true);
@@ -66,16 +89,20 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
       const { address } = await kit.authModal();
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ walletId: kit.selectedModule.productId }));
       setAddress(address);
+      await follow(kit);
     } finally {
       setConnecting(false);
     }
-  }, []);
+  }, [follow]);
 
   const disconnect = useCallback(async () => {
     if (kitPromise) await (await kitPromise).disconnect().catch(() => {});
     localStorage.removeItem(STORAGE_KEY);
     // A document-service sign-in is private to the person who made it. Don't leave it for the next one.
     clearSessions(sessionStorage);
+    unsubscribe?.();
+    unsubscribe = null;
+    setNetworkWarning(null);
     setAddress(null);
   }, []);
 
@@ -126,8 +153,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ address, connecting, connect, disconnect, trevlora, docs }),
-    [address, connecting, connect, disconnect, trevlora, docs],
+    () => ({ address, connecting, connect, disconnect, networkWarning, trevlora, docs }),
+    [address, connecting, connect, disconnect, networkWarning, trevlora, docs],
   );
   return <WalletContext.Provider value={value}>{children}</WalletContext.Provider>;
 }
