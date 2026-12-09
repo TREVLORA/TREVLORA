@@ -1,9 +1,10 @@
 import { ERROR_MESSAGES, TrevloraError } from "./errors.js";
+import type { ContentInput } from "./hash.js";
 import { containsNul, MAX_MILESTONES, MAX_REVIEW_PERIOD_SECONDS, MAX_TERMS_BYTES, MAX_TITLE_BYTES, utf8Length } from "./limits.js";
 
 /** The parts of `CreateEscrowParams` that are checked before a transaction is built. */
 export interface CreateEscrowInput {
-  terms: string | Uint8Array;
+  terms: ContentInput;
   milestones: { title: string; deadline?: Date | number }[];
   reviewPeriod?: number;
 }

@@ -12,7 +12,7 @@ function milestone(over: Partial<MilestoneView> = {}): MilestoneView {
 }
 function escrow(over: Partial<EscrowView> = {}, m: Partial<MilestoneView> = {}): EscrowView {
   return {
-    id: 1n, client: "G1", freelancer: "G2", arbiter: null, token: "C", termsHash: "00",
+    id: 1n, idString: "1", client: "G1", freelancer: "G2", arbiter: null, token: "C", termsHash: "00",
     reviewPeriod: 7 * DAY, totalAmount: "100", fundedAmount: "100", releasedAmount: "0",
     refundedAmount: "0", remainingAmount: "100", status: "Funded", createdAt: T0,
     milestones: [milestone(m)], ...over,

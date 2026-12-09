@@ -11,7 +11,7 @@ import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { readTokenDecimals } from "./token.js";
 import { retryOnRateLimit } from "./retry.js";
 import { validateCreateEscrow } from "./validate.js";
-import { toHash32 } from "./hash.js";
+import { contentHash, parseHash32, type ContentInput } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
 import { checkRecipient, type RecipientCheck } from "./recipient.js";
@@ -66,7 +66,7 @@ export interface CreateEscrowParams {
   /** Optional neutral party, agreed now, who may split disputed milestones. */
   arbiter?: string;
   /** Agreement text or a 32-byte hex hash of it. Only the hash goes on-chain. */
-  terms: string | Uint8Array;
+  terms: ContentInput;
   milestones: MilestoneParams[];
   /**
    * Seconds the client has to review a submission before the freelancer can claim payment.
@@ -88,7 +88,13 @@ export interface MilestoneView {
 }
 
 export interface EscrowView {
+  /**
+   * The escrow number as a bigint. `JSON.stringify` throws on a bigint, so use `idString` when you
+   * need to serialise it or put it in a URL.
+   */
   id: bigint;
+  /** The same number as a string. */
+  idString: string;
   client: string;
   freelancer: string;
   arbiter: string | null;
@@ -185,7 +191,7 @@ export class Trevlora {
       freelancer: p.freelancer,
       token: p.token,
       arbiter: p.arbiter,
-      terms_hash: await toHash32(p.terms),
+      terms_hash: await contentHash(p.terms),
       review_period: BigInt(p.reviewPeriod ?? 0),
       milestones: p.milestones.map((m) => ({
         title: m.title,
@@ -197,15 +203,21 @@ export class Trevlora {
   }
 
   async fundEscrow(escrowId: bigint | number) {
+    this.requireAccount();
     return this.contract.fund_escrow({ escrow_id: BigInt(escrowId) }).then((tx) => this.send(tx));
   }
 
-  /** Record delivery. `delivery` is a link, text, file bytes or a 32-byte hex hash; only its hash goes on-chain. */
-  async submitMilestone(escrowId: bigint | number, milestone: number, delivery: string | Uint8Array) {
+  /**
+   * Record delivery. `delivery` is a link, text or file bytes, and only its hash goes on-chain. A
+   * string is always treated as content, even one that looks like a hash; to submit a hash you
+   * computed yourself pass `{ hash }`.
+   */
+  async submitMilestone(escrowId: bigint | number, milestone: number, delivery: ContentInput) {
+    this.requireAccount();
     const tx = await this.contract.submit_milestone({
       escrow_id: BigInt(escrowId),
       milestone,
-      submission: await toHash32(delivery),
+      submission: await contentHash(delivery),
     });
     return this.send(tx);
   }
@@ -218,16 +230,18 @@ export class Trevlora {
    * with `SubmissionMismatch` rather than paying for work the client never saw.
    */
   async approveMilestone(escrowId: bigint | number, milestone: number, reviewedSubmission: string | Uint8Array) {
+    this.requireAccount();
     return this.contract
       .approve_milestone({
         escrow_id: BigInt(escrowId),
         milestone,
-        expected_submission: await toHash32(reviewedSubmission),
+        expected_submission: parseHash32(reviewedSubmission),
       })
       .then((tx) => this.send(tx));
   }
 
   async rejectSubmission(escrowId: bigint | number, milestone: number) {
+    this.requireAccount();
     return this.contract
       .reject_submission({ escrow_id: BigInt(escrowId), milestone })
       .then((tx) => this.send(tx));
@@ -239,16 +253,18 @@ export class Trevlora {
    * `submission` is the delivery hash being claimed, as read from the milestone.
    */
   async claimAutoApproval(escrowId: bigint | number, milestone: number, submission: string | Uint8Array) {
+    this.requireAccount();
     return this.contract
       .claim_auto_approval({
         escrow_id: BigInt(escrowId),
         milestone,
-        expected_submission: await toHash32(submission),
+        expected_submission: parseHash32(submission),
       })
       .then((tx) => this.send(tx));
   }
 
   async claimRefund(escrowId: bigint | number, milestone: number) {
+    this.requireAccount();
     return this.contract
       .claim_refund({ escrow_id: BigInt(escrowId), milestone })
       .then((tx) => this.send(tx));
@@ -501,6 +517,7 @@ export class Trevlora {
     const fmt = (n: bigint) => fromBaseUnits(n, decimals);
     return {
       id: e.id,
+      idString: e.id.toString(),
       client: e.client,
       freelancer: e.freelancer,
       arbiter: e.arbiter ?? null,

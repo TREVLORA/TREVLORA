@@ -35,3 +35,31 @@ describe("toHash32", () => {
     expect((await toHash32(ABC.slice(1))).toString("hex")).not.toBe(ABC.slice(1));
   });
 });
+
+import { contentHash, parseHash32 } from "./hash.js";
+
+describe("contentHash and parseHash32", () => {
+  const hex = "ab".repeat(32);
+  it("always hashes a plain string, even one that looks like a hash", async () => {
+    expect((await contentHash(hex)).toString("hex")).toBe((await sha256(hex)).toString("hex"));
+    expect((await contentHash(hex)).toString("hex")).not.toBe(hex);
+  });
+  it("always hashes plain bytes, even 32 of them", async () => {
+    const bytes = new Uint8Array(32).fill(7);
+    expect((await contentHash(bytes)).toString("hex")).toBe((await sha256(bytes)).toString("hex"));
+  });
+  it("uses a hash as given only when it is marked as one", async () => {
+    expect((await contentHash({ hash: hex })).toString("hex")).toBe(hex);
+    expect((await contentHash({ hash: new Uint8Array(32).fill(1) })).toString("hex")).toBe("01".repeat(32));
+  });
+  it("refuses a marked hash of the wrong size", async () => {
+    await expect(contentHash({ hash: "abc" })).rejects.toThrow(/64 hex/);
+    await expect(contentHash({ hash: new Uint8Array(5) })).rejects.toThrow(/32 bytes/);
+  });
+  it("parseHash32 takes hex with or without 0x, or 32 bytes, and nothing else", () => {
+    expect(parseHash32(hex).toString("hex")).toBe(hex);
+    expect(parseHash32("0x" + hex).toString("hex")).toBe(hex);
+    expect(() => parseHash32("not a hash")).toThrow();
+    expect(() => parseHash32(new Uint8Array(31))).toThrow();
+  });
+});

@@ -494,3 +494,38 @@ describe("createEscrow validates before building a transaction", () => {
     expect(create).not.toHaveBeenCalled();
   });
 });
+
+describe("developer-experience guards", () => {
+  it("every write refuses to run without a connected account, before touching the contract", async () => {
+    const t = new Trevlora({ contractId: CONTRACT }); // no publicKey
+    const calls = [
+      () => t.fundEscrow(1),
+      () => t.submitMilestone(1, 0, "work"),
+      () => t.approveMilestone(1, 0, "ab".repeat(32)),
+      () => t.rejectSubmission(1, 0),
+      () => t.claimAutoApproval(1, 0, "ab".repeat(32)),
+      () => t.claimRefund(1, 0),
+      () => t.raiseDispute(1, 0),
+      () => t.cancelEscrow(1),
+    ];
+    for (const call of calls) await expect(call()).rejects.toThrow(/connect a wallet/);
+  });
+
+  it("hashes delivery text that looks like a hash, instead of recording it as one", async () => {
+    const submit = vi.fn(async () => sentTx(undefined));
+    const t = client({ submit_milestone: submit });
+    const lookalike = "cd".repeat(32);
+    await t.submitMilestone(1, 0, lookalike);
+    const sent = (submit.mock.calls[0] as any)[0].submission as Buffer;
+    expect(sent.toString("hex")).not.toBe(lookalike);
+    await t.submitMilestone(1, 0, { hash: lookalike });
+    expect(((submit.mock.calls[1] as any)[0].submission as Buffer).toString("hex")).toBe(lookalike);
+  });
+
+  it("exposes the escrow id as a string too", async () => {
+    const t = client({ get_escrow: async () => ok(rawEscrow({ id: 12345678901234567890n })) });
+    const e = await t.getEscrow(1);
+    expect(e.idString).toBe("12345678901234567890");
+    expect(() => JSON.stringify(e)).toThrow(); // the bigint id, which idString exists to avoid
+  });
+});
