@@ -428,6 +428,42 @@ describe("single-use challenges and revocable sessions", () => {
   });
 });
 
+describe("deleting your own documents", () => {
+  it("removes what the caller uploaded, and nobody else's", async () => {
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    await call("/escrows/1/milestones/0/delivery", await login(freelancer), "PUT", { content: DELIVERY });
+
+    const res = await call("/escrows/1/documents", await login(freelancer), "DELETE");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, deleted: 1 });
+
+    const docs = (await (await call("/escrows/1/documents", await login(client))).json()) as { terms: unknown; deliveries: unknown[] };
+    expect(docs.deliveries).toEqual([]);
+    expect(docs.terms).not.toBeNull(); // the client's terms are untouched
+  });
+
+  it("can be repeated, and the text can be uploaded again afterwards", async () => {
+    const c = await login(client);
+    await call("/escrows/1/terms", c, "PUT", { content: TERMS });
+    expect(((await (await call("/escrows/1/documents", c, "DELETE")).json()) as { deleted: number }).deleted).toBe(1);
+    expect(((await (await call("/escrows/1/documents", c, "DELETE")).json()) as { deleted: number }).deleted).toBe(0);
+    expect((await call("/escrows/1/terms", c, "PUT", { content: TERMS })).status).toBe(200);
+  });
+
+  it("needs a session, and a valid escrow number", async () => {
+    expect((await call("/escrows/1/documents", null, "DELETE")).status).toBe(401);
+    expect((await call("/escrows/abc/documents", await login(client), "DELETE")).status).toBe(400);
+  });
+
+  it("works even when the chain can't be read", async () => {
+    const c = await login(client);
+    await call("/escrows/1/terms", c, "PUT", { content: TERMS });
+    const down = createApp({ db, chain: { getEscrow: async () => { throw new Error("rpc down"); } }, auth, contractId: CONTRACT, allowedOrigins: [] });
+    const res = await down.request("/escrows/1/documents", { method: "DELETE", headers: { Authorization: `Bearer ${c}` } });
+    expect(res.status).toBe(200);
+  });
+});
+
 describe("caching and NUL characters", () => {
   it("marks sign-in and document responses no-store, including errors", async () => {
     const token = await login(client);

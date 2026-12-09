@@ -57,7 +57,7 @@ export function createApp(deps: AppDeps) {
     cors({
       origin: (origin) => (deps.allowedOrigins.includes("*") || deps.allowedOrigins.includes(origin) ? origin : null),
       allowHeaders: ["Authorization", "Content-Type"],
-      allowMethods: ["GET", "PUT", "POST", "OPTIONS"],
+      allowMethods: ["GET", "PUT", "POST", "DELETE", "OPTIONS"],
     }),
   );
 
@@ -130,6 +130,7 @@ export function createApp(deps: AppDeps) {
         { method: "PUT", path: "/escrows/:id/terms", auth: "any party" },
         { method: "PUT", path: "/escrows/:id/milestones/:i/delivery", auth: "freelancer" },
         { method: "GET", path: "/escrows/:id/documents", auth: "any party" },
+        { method: "DELETE", path: "/escrows/:id/documents", auth: "the author" },
       ],
     }),
   );
@@ -225,6 +226,19 @@ export function createApp(deps: AppDeps) {
       [contractId, ctx.id.toString(), hash, content, c.get("account")],
     );
     return c.json({ ok: true, hash });
+  });
+
+  // Delete what the caller uploaded for this escrow. The author is recorded with every document, so
+  // this needs no chain read: it works even when the node is down or the escrow is archived. It does
+  // not touch the on-chain hashes, so the same text can be uploaded again later.
+  app.delete("/escrows/:id/documents", guard, byWallet, async (c) => {
+    const raw = c.req.param("id") ?? "";
+    if (!/^[1-9]\d{0,18}$/.test(raw)) return c.json({ error: "Invalid escrow id" }, 400);
+    const rows = await db.query(
+      "DELETE FROM documents WHERE contract_id = $1 AND escrow_id = $2 AND author = $3 RETURNING id",
+      [contractId, raw, c.get("account")],
+    );
+    return c.json({ ok: true, deleted: rows.length });
   });
 
   // Store a delivery. Only the freelancer, and only if it matches the milestone's on-chain submission.
