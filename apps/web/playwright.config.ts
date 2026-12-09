@@ -18,7 +18,7 @@ export default defineConfig({
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: { baseURL, ...devices["Desktop Chrome"], trace: "retain-on-failure", screenshot: "only-on-failure" },
   projects: [
-    { name: "smoke", testMatch: /smoke\.spec\.ts/ },
+    { name: "smoke", testMatch: /(smoke|a11y)\.spec\.ts/ },
     { name: "journey", testMatch: /journey\.spec\.ts/, timeout: 240_000 },
   ],
   // Reuse servers you already started (pnpm dev). In CI, build first, then these start the built apps.
