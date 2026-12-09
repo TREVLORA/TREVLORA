@@ -3,9 +3,11 @@ import { createApp } from "./app.js";
 import { sdkChainReader, verifyContract } from "./chain.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
+import { schedulePurge } from "./retention.js";
 
 const cfg = loadConfig();
 const db = await openDb(cfg.databaseUrl, cfg.pool);
+schedulePurge(db, cfg.retentionDays, (m) => console.log(m));
 const chain = sdkChainReader(cfg.contractId, cfg.network, { timeoutMs: cfg.rpcTimeoutMs });
 await verifyContract(chain, cfg.contractId, cfg.network.name);
 const app = createApp({

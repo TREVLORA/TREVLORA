@@ -65,6 +65,8 @@ export function loadConfig(env = process.env) {
     readIpLimit: limit("READ_IP_RATE_LIMIT", 300, "RATE_LIMIT_WINDOW"),
     escrowCacheMs: whole(env, "ESCROW_CACHE_MS", 5000),
     rpcTimeoutMs: whole(env, "RPC_TIMEOUT_MS", 8000),
+    // How long stored terms and deliveries are kept. 0 keeps them until their author deletes them.
+    retentionDays: whole(env, "RETENTION_DAYS", 730),
     trustProxy: env.TRUST_PROXY === "true",
     port: whole(env, "PORT", 8787),
     databaseUrl: env.DATABASE_URL,
