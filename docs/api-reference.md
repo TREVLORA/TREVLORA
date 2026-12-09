@@ -63,6 +63,16 @@ Need `Authorization: Bearer <token>`. `logout` ends the session the token belong
 
 Sessions are kept on the server, so a token stops working as soon as its session is ended, not only when it expires. A signed sign-in challenge works once: submitting it a second time to `POST /auth/token` returns `401`.
 
+## Indexed data
+
+The service can follow the contract's events and keep them in its database (see [operations](operations.md#event-indexer)). These two routes need no sign-in, because everything in them is public on-chain data. They return `503` when the indexer is off, and clients should then read the chain directly.
+
+### `GET /indexer/escrows?party=G...&limit=200`
+Escrows where the account is client, freelancer or arbiter, newest first: `{ indexedLedger, newestIndexedId, escrows: [{ id, client, freelancer, arbiter, status, updatedAt }] }`. `status` is the status when the indexer last saw an event for that escrow, so read the escrow from the chain for its current state. `indexedLedger` is how far the indexer has read (`null` before its first run). Escrows with an id above `newestIndexedId` may not be listed yet.
+
+### `GET /indexer/escrows/:id/events`
+The stored events, oldest first: `{ events: [{ id, type, ledger, at, txHash, data }] }`. In `data`, amounts are decimal strings and hashes are hex.
+
 ## Other
 
 ### `GET /health`

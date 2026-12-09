@@ -32,6 +32,8 @@ The service never holds keys and can't move funds. If it goes down or is wiped, 
 | PUT | `/escrows/:id/milestones/:i/delivery` `{ content }` | freelancer |
 | DELETE | `/escrows/:id/documents` | the author. Deletes what you uploaded for this escrow |
 | GET | `/escrows/:id/documents` | any party |
+| GET | `/indexer/escrows?party=G...` | anyone. Escrows the indexer stored for an account, newest first. 503 if the indexer is off |
+| GET | `/indexer/escrows/:id/events` | anyone. An escrow's stored history, kept beyond the RPC node's 7 days |
 | GET | `/health` | anyone. Liveness: the process is up |
 | POST | `/auth/logout`, `/auth/logout-all` | a session. End this session, or all of the account's sessions |
 | GET | `/ready` | anyone. Readiness: the database and the RPC node answer, else `503` |
@@ -61,6 +63,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `READ_IP_RATE_LIMIT` | `300` | Document reads per IP per window, across wallets (`0` = off) |
 | `ESCROW_CACHE_MS` | `5000` | How long an escrow read from the chain is reused when showing documents (`0` = off). Uploads always read fresh |
 | `METRICS_TOKEN` | none | Serve `GET /metrics` (Prometheus text) to callers sending this bearer token. Without it the endpoint is not served. See [operations](../../docs/operations.md) |
+| `INDEXER_INTERVAL_MS` | `15000` | How often the event indexer reads new contract events (`0` = off, and `/indexer/*` returns 503) |
 | `RETENTION_DAYS` | `730` | Stored terms and deliveries are deleted this many days after upload (`0` = keep until the author deletes them). Checked at startup and every 6 hours |
 | `RPC_TIMEOUT_MS` | `8000` | How long to wait for the Stellar RPC node before answering `503` with `Retry-After` (`0` = no limit) |
 | `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
