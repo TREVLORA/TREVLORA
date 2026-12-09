@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowEvent, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { withdrawBreakdown, arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import { isInvitation, withdrawBreakdown, arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -303,8 +303,8 @@ describe("dashboard filters and order", () => {
   });
 
   it("counts each filter", () => {
-    expect(filterCounts(all, CLIENT)).toEqual({ All: 6, "Needs action": 3, "In progress": 5, Disputes: 1, Closed: 1 });
-    expect(filterCounts([], CLIENT)).toEqual({ All: 0, "Needs action": 0, "In progress": 0, Disputes: 0, Closed: 0 });
+    expect(filterCounts(all, CLIENT)).toEqual({ All: 6, "Needs action": 3, "In progress": 5, Disputes: 1, Closed: 1, Invitations: 0 });
+    expect(filterCounts([], CLIENT)).toEqual({ All: 0, "Needs action": 0, "In progress": 0, Disputes: 0, Closed: 0, Invitations: 0 });
   });
 });
 
@@ -375,5 +375,27 @@ describe("withdrawBreakdown", () => {
   });
   it("is empty when nothing is left to refund", () => {
     expect(withdrawBreakdown(escrow({}, [ms({ status: "Released" })]))).toEqual({ lines: [], total: "0" });
+  });
+});
+
+describe("invitations", () => {
+  const created = escrow({ status: "Created" });
+  it("is an unfunded escrow that names you as freelancer or arbiter", () => {
+    expect(isInvitation(created, FREELANCER)).toBe(true);
+    expect(isInvitation(created, ARBITER)).toBe(true);
+  });
+  it("is not your own escrow, a funded one, or one you are not in", () => {
+    expect(isInvitation(created, CLIENT)).toBe(false);
+    expect(isInvitation(escrow({ status: "Funded" }), FREELANCER)).toBe(false);
+    expect(isInvitation(created, "GSTRANGER")).toBe(false);
+    expect(isInvitation(created, null)).toBe(false);
+  });
+  it("shows an invitation only under Invitations", () => {
+    expect(matchesFilter(created, "Invitations", FREELANCER)).toBe(true);
+    for (const f of ["All", "Needs action", "In progress", "Disputes", "Closed"] as const) {
+      expect(matchesFilter(created, f, FREELANCER)).toBe(false);
+    }
+    expect(matchesFilter(created, "In progress", CLIENT)).toBe(true);
+    expect(filterCounts([created, escrow({ id: 2n })], FREELANCER).Invitations).toBe(1);
   });
 });

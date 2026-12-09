@@ -141,11 +141,23 @@ export function signInBanner(state: DocsState, hasDocuments: boolean): "signin" 
   return null;
 }
 
-export const DASHBOARD_FILTERS = ["All", "Needs action", "In progress", "Disputes", "Closed"] as const;
+export const DASHBOARD_FILTERS = ["All", "Needs action", "In progress", "Disputes", "Closed", "Invitations"] as const;
 export type DashboardFilter = (typeof DASHBOARD_FILTERS)[number];
 
-/** Whether an escrow belongs under a dashboard filter for this account. */
+/**
+ * An escrow someone else created that names this account as freelancer or arbiter and hasn't been
+ * funded. Only the creator signs to make one, so anyone can name anyone: until money is locked in
+ * it and the person has looked, it is an unverified invitation, not part of their work.
+ */
+export function isInvitation(escrow: EscrowView, address: string | null): boolean {
+  if (!address || escrow.status !== "Created") return false;
+  return address !== escrow.client && (address === escrow.freelancer || address === escrow.arbiter);
+}
+
+/** Whether an escrow belongs under a dashboard filter for this account. Invitations only appear under "Invitations". */
 export function matchesFilter(escrow: EscrowView, filter: DashboardFilter, address: string | null): boolean {
+  if (filter === "Invitations") return isInvitation(escrow, address);
+  if (isInvitation(escrow, address)) return false;
   switch (filter) {
     case "Needs action":
       return pendingActions(escrow, address).length > 0;

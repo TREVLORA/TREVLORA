@@ -16,10 +16,10 @@ describe("clearPrivateData", () => {
   it("removes saved terms, deliveries and sessions, and keeps the rest", () => {
     const local = store({
       "trevlora:terms:CABC:1": "text", "trevlora:delivery:CABC:1:0": "link",
-      "trevlora:wallet": "{}", "trevlora:theme": "dark", "other:key": "x",
+      "trevlora:hidden:CABC:GA": "[]", "trevlora:wallet": "{}", "trevlora:theme": "dark", "other:key": "x",
     });
     const session = store({ "trevlora:session:https://api:GA": "jwt", "unrelated": "y" });
-    expect(clearPrivateData(local, session)).toBe(3);
+    expect(clearPrivateData(local, session)).toBe(4);
     expect(local.keys().sort()).toEqual(["other:key", "trevlora:theme", "trevlora:wallet"]);
     expect(session.keys()).toEqual(["unrelated"]);
   });

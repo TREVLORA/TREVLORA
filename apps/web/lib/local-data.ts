@@ -4,6 +4,7 @@ export type KeyValueStore = Pick<Storage, "length" | "key" | "getItem" | "remove
 const TERMS = "trevlora:terms:";
 const DELIVERY = "trevlora:delivery:";
 const SESSION = "trevlora:session:";
+const HIDDEN = "trevlora:hidden:";
 
 /** Remove every key that starts with one of `prefixes`. Returns how many were removed. */
 function removeWithPrefix(store: KeyValueStore, prefixes: string[]): number {
@@ -23,9 +24,9 @@ export function clearSessions(session: KeyValueStore): number {
 
 /**
  * Forget everything private this app keeps in the browser: saved agreement text, saved delivery
- * text and document-service sessions. Keeps the theme and the wallet to reconnect to, which are
+ * text, the list of hidden invitations and document-service sessions. Keeps the theme and the wallet to reconnect to, which are
  * not private. Nothing on-chain or on the document service is touched.
  */
 export function clearPrivateData(local: KeyValueStore, session: KeyValueStore): number {
-  return removeWithPrefix(local, [TERMS, DELIVERY]) + removeWithPrefix(session, [SESSION]);
+  return removeWithPrefix(local, [TERMS, DELIVERY, HIDDEN]) + removeWithPrefix(session, [SESSION]);
 }
