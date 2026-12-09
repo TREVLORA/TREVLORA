@@ -75,6 +75,18 @@ export TOKEN_SECRET=$(openssl rand -hex 32)
 NODE_ENV=production pnpm --filter @trevlora/api build && pnpm --filter @trevlora/api start
 ```
 
+## Database migrations
+
+The schema is versioned in [`src/migrations.ts`](src/migrations.ts). When the service starts it applies any migration that hasn't been applied (each one all or nothing, recorded in `schema_migrations`), and it refuses to start if the database holds a migration it doesn't know, which means a newer service has already upgraded it.
+
+```bash
+pnpm --filter @trevlora/api migrate --status   # show what is applied and pending, change nothing
+pnpm --filter @trevlora/api migrate            # apply what is pending
+pnpm --filter @trevlora/api migrate:built      # same, from the built service (production)
+```
+
+To change the schema, append a migration with the next number. Never edit one that has shipped. A database made before migrations existed is adopted automatically: the first migrations use `IF NOT EXISTS`, so they leave its tables and documents alone and just record themselves.
+
 ## Limitations
 
 - **Not end-to-end encrypted.** Whoever runs the service can read stored documents (they cannot alter them undetected). Don't put secrets in terms or deliveries, share them by link instead.
