@@ -4,7 +4,7 @@ Every state change emits an event whose first topic is the event name (snake cas
 
 | Event | Topics | Data | Emitted by |
 |---|---|---|---|
-| `escrow_created` | `escrow_id` | `client`, `freelancer`, `token`, `total_amount` | `create_escrow` |
+| `escrow_created` | `escrow_id` | `client`, `freelancer`, `token`, `total_amount`, `arbiter` (or none), `review_period` (seconds), `terms_hash` | `create_escrow` |
 | `escrow_funded` | `escrow_id` | `amount` | `fund_escrow` |
 | `milestone_submitted` | `escrow_id` | `milestone`, `submission` (32-byte hash) | `submit_milestone` |
 | `submission_rejected` | `escrow_id` | `milestone` | `reject_submission` |
@@ -16,6 +16,10 @@ Every state change emits an event whose first topic is the event name (snake cas
 | `escrow_completed` | `escrow_id` | none | the call that settles the last open milestone |
 | `escrow_cancelled` | `escrow_id` | `refunded` | `cancel_escrow` |
 | `token_allowlist_updated` | `token` | `allowed` | `set_token_allowed` |
+| `admin_proposed` | `new_admin` | `admin` | `propose_admin` |
+| `admin_changed` | `new_admin` | `old_admin` | `accept_admin` |
+
+Escrows created before the `escrow_created` change have only the first four data fields. Admin events have an address, not an escrow id, as their topic, so `fetchEscrowEvents` does not return them.
 
 Amounts are integers in the token's smallest unit (7 decimals for Stellar assets).
 

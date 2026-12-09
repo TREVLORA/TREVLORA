@@ -12,8 +12,8 @@ Backlog items are referenced as `B-nn` in [../backlog.md](../backlog.md).
 |---|---|---|---|---|
 | `__constructor` | deployer | none | sets admin, allowlist | Runs once. No validation of the token list, which is the deployer's own choice. |
 | `admin`, `pending_admin`, `is_token_allowed` | none | none | none (views) | `is_token_allowed` extends the entry's TTL as a side effect, but only when the call is a real transaction. |
-| `propose_admin` | admin | none | writes `PendingAdmin` | **No event** (C-3). Calling again replaces the pending address. |
-| `accept_admin` | proposed admin | pending exists | swaps admin, clears pending | **No event** (C-3). |
+| `propose_admin` | admin | none | writes `PendingAdmin` | Emits `admin_proposed` (C-3, fixed). Calling again replaces the pending address. |
+| `accept_admin` | proposed admin | pending exists | swaps admin, clears pending | Emits `admin_changed` (C-3, fixed). |
 | `set_token_allowed` | admin | none | add or remove token | Emits an event. Does not touch existing escrows, so delisting cannot trap funds. See C-8 for the TTL side. |
 | `create_escrow` | client | parties distinct, arbiter distinct, token allowed, review period ≤ 90d, 1 to 20 milestones, title 1 to 128 bytes, amount > 0, deadline in the future, `checked_add` on the total | stores escrow in `Created`, bumps instance | Only the client signs. The freelancer and arbiter never consent on-chain (C-2). |
 | `fund_escrow` | client | status `Created` | pulls `total_amount`, checks the balance delta, sets `Funded` | Fee-on-transfer tokens rejected by the delta check. All-or-nothing, no partial funding. |

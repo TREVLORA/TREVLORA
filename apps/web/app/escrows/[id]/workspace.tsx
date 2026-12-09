@@ -695,6 +695,8 @@ const eventLabel: Record<string, string> = {
   dispute_resolved: "Dispute settled",
   escrow_completed: "Escrow completed",
   escrow_cancelled: "Escrow cancelled",
+  admin_proposed: "Admin handover proposed",
+  admin_changed: "Admin changed",
 };
 
 function History({ events, failed, symbol, format }: { events: EscrowEvent[] | null; failed: boolean; symbol: string; format: (n: bigint) => string }) {
