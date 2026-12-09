@@ -416,6 +416,14 @@ describe("readiness and upstream timeouts", () => {
     expect(ping).toHaveBeenCalledTimes(1);
   });
 
+  it("answers 409, not 500, when the escrow's data is archived on the network", async () => {
+    const a = make({ getEscrow: async () => { throw Object.assign(new Error("archived"), { code: "EscrowArchived" }); } });
+    const token = await signIn(a);
+    const res = await a.request("/escrows/1/documents", { headers: { Authorization: `Bearer ${token}` } });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toMatch(/restore/i);
+  });
+
   it("answers 503 with Retry-After, not 500, when the RPC node times out", async () => {
     const a = make({ getEscrow: async () => { throw new ChainUnavailableError("The Stellar RPC node", 8000); } });
     const token = await signIn(a);

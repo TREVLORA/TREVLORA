@@ -249,6 +249,9 @@ export function createApp(deps: AppDeps) {
       c.header("Retry-After", "5");
       return c.json({ error: "The Stellar network isn't answering. Try again in a few seconds." }, 503);
     }
+    if ((e as { code?: string } | null)?.code === "EscrowArchived") {
+      return c.json({ error: "This escrow's data has expired on the network. A party needs to restore it in the app first." }, 409);
+    }
     console.error(e);
     return c.json({ error: "Internal error" }, 500);
   });
