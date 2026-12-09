@@ -26,6 +26,7 @@ Start with the section that matches what you want to do.
 | Document | What it covers |
 |---|---|
 | [Deployment](deployment.md) | Hosting the API and web app, and deploying the contract |
+| [Operations](operations.md) | Logs, metrics and a suggested alert list for the document service |
 | [Document service](../apps/api/README.md) | Configuration and limitations |
 
 ## Security

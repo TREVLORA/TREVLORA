@@ -60,6 +60,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `READ_RATE_LIMIT` | `60` | Document reads per wallet per window (`0` = off) |
 | `READ_IP_RATE_LIMIT` | `300` | Document reads per IP per window, across wallets (`0` = off) |
 | `ESCROW_CACHE_MS` | `5000` | How long an escrow read from the chain is reused when showing documents (`0` = off). Uploads always read fresh |
+| `METRICS_TOKEN` | none | Serve `GET /metrics` (Prometheus text) to callers sending this bearer token. Without it the endpoint is not served. See [operations](../../docs/operations.md) |
 | `RETENTION_DAYS` | `730` | Stored terms and deliveries are deleted this many days after upload (`0` = keep until the author deletes them). Checked at startup and every 6 hours |
 | `RPC_TIMEOUT_MS` | `8000` | How long to wait for the Stellar RPC node before answering `503` with `Retry-After` (`0` = no limit) |
 | `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
