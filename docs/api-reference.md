@@ -17,7 +17,7 @@ Body `{ "transaction": "<signed challenge XDR>" }`. Returns `{ token, account, e
 Routes take the escrow id from the URL (`400` if it isn't a positive integer) and check your role against the on-chain escrow: `client`, `freelancer` or `arbiter`. Anyone else gets `403`.
 
 ### `PUT /escrows/:id/terms`
-Body `{ "content": "..." }`, up to 50,000 bytes. Client only. The SHA-256 of `content` must equal the escrow's on-chain `termsHash`. `403` for other roles, `422` on hash mismatch, `413` if too large.
+Body `{ "content": "..." }`, up to 50,000 bytes. Client, freelancer or arbiter: any party who has the original text can restore it. The SHA-256 of `content` must equal the escrow's on-chain `termsHash`, so nobody can store different text. `403` for anyone who is not a party, `422` on hash mismatch, `413` if too large.
 
 ### `PUT /escrows/:id/milestones/:milestone/delivery`
 Body `{ "content": "..." }`, up to 10,000 bytes. Freelancer only. Submit on-chain first: the SHA-256 must equal the milestone's current on-chain `submission`, otherwise `422`. `404` for an unknown milestone.

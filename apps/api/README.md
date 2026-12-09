@@ -14,9 +14,9 @@ With no `DATABASE_URL` it runs an in-process Postgres (PGlite) so development ne
 | Rule | Enforced by |
 |---|---|
 | Only the escrow's client, freelancer or arbiter can read its documents | Wallet sign-in (SEP-10), then a check of the account against the escrow read from the chain |
-| Only the client can upload terms | Role check on-chain data |
+| Only a party (client, freelancer or arbiter) can upload terms | Role check against on-chain data |
 | Only the freelancer can upload deliveries | Role check on-chain data |
-| Terms must match the escrow's on-chain `terms_hash` | Server recomputes SHA-256 |
+| Terms must match the escrow's on-chain `terms_hash`, whoever uploads them | Server recomputes SHA-256 |
 | A delivery must match the milestone's current on-chain submission | Server recomputes SHA-256, so submit on-chain first |
 | The server can't quietly swap a document | Clients re-hash what they receive and compare it to the chain |
 
@@ -28,7 +28,7 @@ The service never holds keys and can't move funds. If it goes down or is wiped, 
 |---|---|---|
 | GET | `/auth/challenge?account=G...` | anyone. Returns a SEP-10 challenge transaction |
 | POST | `/auth/token` `{ transaction }` | the signed challenge. Returns `{ token }` |
-| PUT | `/escrows/:id/terms` `{ content }` | client |
+| PUT | `/escrows/:id/terms` `{ content }` | any party |
 | PUT | `/escrows/:id/milestones/:i/delivery` `{ content }` | freelancer |
 | GET | `/escrows/:id/documents` | any party |
 | GET | `/health` | anyone. Liveness: the process is up |
