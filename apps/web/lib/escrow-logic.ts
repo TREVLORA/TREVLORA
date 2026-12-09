@@ -196,3 +196,23 @@ export function changesRequested(m: MilestoneView, events: EscrowEvent[] | null,
   if (last) return last.type === "submission_rejected";
   return !!documents?.deliveries.some((d) => d.milestone === m.index);
 }
+
+export interface WithdrawLine {
+  title: string;
+  amount: string;
+  /** True for work that was delivered and is waiting for review: the freelancer gives up payment for it. */
+  forfeited: boolean;
+}
+
+/**
+ * What cancelling a funded escrow does to each milestone: every `Pending` or `Submitted`
+ * milestone goes back to the client, and a `Submitted` one is a delivery the freelancer gives up.
+ * Milestones already paid or settled are not touched.
+ */
+export function withdrawBreakdown(escrow: EscrowView): { lines: WithdrawLine[]; total: string } {
+  const lines = escrow.milestones
+    .filter((m) => m.status === "Pending" || m.status === "Submitted")
+    .map((m) => ({ title: m.title, amount: m.amount, forfeited: m.status === "Submitted" }));
+  const total = fromBaseUnits(lines.reduce((sum, l) => sum + toBaseUnits(l.amount), 0n));
+  return { lines, total };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowEvent, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import { withdrawBreakdown, arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -354,5 +354,26 @@ describe("arbiterNotice", () => {
     expect(arbiterNotice(escrow({ arbiter: ARBITER }), "arbiter")).toBeNull();
     expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Completed" }), "freelancer")).toBeNull();
     expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Cancelled" }), "freelancer")).toBeNull();
+  });
+});
+
+describe("withdrawBreakdown", () => {
+  it("lists what goes back to the client and marks a waiting delivery as given up", () => {
+    const e = escrow({}, [
+      ms({ index: 0, title: "Design", amount: "100", status: "Released" }),
+      ms({ index: 1, title: "Build", amount: "250.5", status: "Submitted" }),
+      ms({ index: 2, title: "Launch", amount: "49.5", status: "Pending" }),
+      ms({ index: 3, title: "Old", amount: "10", status: "Refunded" }),
+    ]);
+    expect(withdrawBreakdown(e)).toEqual({
+      lines: [
+        { title: "Build", amount: "250.5", forfeited: true },
+        { title: "Launch", amount: "49.5", forfeited: false },
+      ],
+      total: "300",
+    });
+  });
+  it("is empty when nothing is left to refund", () => {
+    expect(withdrawBreakdown(escrow({}, [ms({ status: "Released" })]))).toEqual({ lines: [], total: "0" });
   });
 });
