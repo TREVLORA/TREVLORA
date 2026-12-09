@@ -85,6 +85,8 @@ export interface MilestoneView {
   /** When the current submission was made, or null if nothing was submitted. */
   submittedAt: Date | null;
   disputedBy: string | null;
+  /** When the dispute was raised, or null if it never was. */
+  disputedAt: Date | null;
 }
 
 export interface EscrowView {
@@ -110,6 +112,8 @@ export interface EscrowView {
   remainingAmount: string;
   status: EscrowStatusName;
   createdAt: Date;
+  /** The last time the freelancer side acted (funding, a submission, or a rejection sent work back). The client's 30-day exit counts from here. */
+  lastActivity: Date;
   milestones: MilestoneView[];
 }
 
@@ -267,6 +271,27 @@ export class Trevlora {
     this.requireAccount();
     return this.contract
       .claim_refund({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
+  /**
+   * Client only. Take back a milestone the freelancer never delivered, once the freelancer has done
+   * nothing for 30 days (see `canClaimInactiveRefund`). Needs no deadline.
+   */
+  async claimInactiveRefund(escrowId: bigint | number, milestone: number) {
+    this.requireAccount();
+    return this.contract
+      .claim_inactive_refund({ escrow_id: BigInt(escrowId), milestone })
+      .then((tx) => this.send(tx));
+  }
+
+  /**
+   * End a dispute that is more than 14 days old by splitting the milestone evenly (an odd unit goes
+   * to the client). The client, freelancer or arbiter can call it (see `canResolveExpiredDispute`).
+   */
+  async resolveExpiredDispute(escrowId: bigint | number, milestone: number) {
+    return this.contract
+      .resolve_expired_dispute({ escrow_id: BigInt(escrowId), milestone, caller: this.requireAccount() })
       .then((tx) => this.send(tx));
   }
 
@@ -536,6 +561,7 @@ export class Trevlora {
       remainingAmount: fmt(e.funded_amount - e.released_amount - e.refunded_amount),
       status: EscrowStatus[e.status] as EscrowStatusName,
       createdAt: new Date(Number(e.created_at) * 1000),
+      lastActivity: new Date(Number(e.last_activity) * 1000),
       milestones: e.milestones.map((m: RawMilestone, index: number) => ({
         index,
         title: m.title,
@@ -545,6 +571,7 @@ export class Trevlora {
         submission: m.submission ? hex(m.submission) : null,
         submittedAt: m.submitted_at === 0n ? null : new Date(Number(m.submitted_at) * 1000),
         disputedBy: m.disputed_by ?? null,
+        disputedAt: m.disputed_at === 0n ? null : new Date(Number(m.disputed_at) * 1000),
       })),
     };
   }

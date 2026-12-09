@@ -17,12 +17,12 @@ function rawEscrow(over: Record<string, unknown> = {}) {
     terms_hash: Buffer.alloc(32, 0xab), review_period: 604_800n,
     total_amount: 3_000_000_000n, funded_amount: 3_000_000_000n,
     released_amount: 1_000_000_000n, refunded_amount: 0n,
-    status: EscrowStatus.Funded, created_at: 1_800_000_000n,
+    status: EscrowStatus.Funded, created_at: 1_800_000_000n, last_activity: 1_800_000_050n,
     milestones: [
       { title: "Design", amount: 1_000_000_000n, deadline: 0n, status: MilestoneStatus.Released,
-        submission: Buffer.alloc(32, 1), submitted_at: 1_800_000_100n, disputed_by: undefined },
+        submission: Buffer.alloc(32, 1), submitted_at: 1_800_000_100n, disputed_by: undefined, disputed_at: 0n },
       { title: "Build", amount: 2_000_000_000n, deadline: 1_900_000_000n, status: MilestoneStatus.Pending,
-        submission: undefined, submitted_at: 0n, disputed_by: undefined },
+        submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n },
     ],
     ...over,
   };
@@ -76,7 +76,7 @@ describe("reading without an account", () => {
 describe("token decimals", () => {
   it("reads 6-decimal amounts correctly", async () => {
     const t = client({ get_escrow: async () => ok(rawEscrow({ total_amount: 3_000_000n, funded_amount: 3_000_000n, released_amount: 1_000_000n,
-      milestones: [{ title: "A", amount: 3_000_000n, deadline: 0n, status: MilestoneStatus.Pending, submission: undefined, submitted_at: 0n, disputed_by: undefined }] })) });
+      milestones: [{ title: "A", amount: 3_000_000n, deadline: 0n, status: MilestoneStatus.Pending, submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n }] })) });
     (t as any).fetchDecimals = async () => 6;
     const e = await t.getEscrow(4);
     expect(e.totalAmount).toBe("3");
@@ -358,6 +358,8 @@ describe("write methods pass ids and indexes through", () => {
     ["rejectSubmission", (t: Trevlora) => t.rejectSubmission(7, 1), "reject_submission", { escrow_id: 7n, milestone: 1 }],
     ["claimAutoApproval", (t: Trevlora) => t.claimAutoApproval(7, 0, "cd".repeat(32)), "claim_auto_approval", { escrow_id: 7n, milestone: 0, expected_submission: Buffer.from("cd".repeat(32), "hex") }],
     ["claimRefund", (t: Trevlora) => t.claimRefund(7, 3), "claim_refund", { escrow_id: 7n, milestone: 3 }],
+    ["claimInactiveRefund", (t: Trevlora) => t.claimInactiveRefund(7, 3), "claim_inactive_refund", { escrow_id: 7n, milestone: 3 }],
+    ["resolveExpiredDispute", (t: Trevlora) => t.resolveExpiredDispute(7, 1), "resolve_expired_dispute", { escrow_id: 7n, milestone: 1, caller: CLIENT }],
   ])("%s", async (_name, call, method, expected) => {
     const spy = vi.fn(async (_args: any) => sentTx(null));
     await call(client({ [method]: spy }));
@@ -512,6 +514,8 @@ describe("developer-experience guards", () => {
       () => t.rejectSubmission(1, 0),
       () => t.claimAutoApproval(1, 0, "ab".repeat(32)),
       () => t.claimRefund(1, 0),
+      () => t.claimInactiveRefund(1, 0),
+      () => t.resolveExpiredDispute(1, 0),
       () => t.raiseDispute(1, 0),
       () => t.cancelEscrow(1),
     ];

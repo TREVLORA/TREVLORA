@@ -10,6 +10,10 @@ export const MAX_TITLE_BYTES = 128;
 export const MAX_MILESTONES = 20;
 /** Longest review period the contract accepts, in seconds (90 days). Matches `MAX_REVIEW_PERIOD` in the contract. */
 export const MAX_REVIEW_PERIOD_SECONDS = 90 * 24 * 60 * 60;
+/** How long a freelancer can be silent before the client may take back an undelivered milestone, in seconds (30 days). Matches `INACTIVITY_PERIOD` in the contract. */
+export const INACTIVITY_PERIOD_SECONDS = 30 * 24 * 60 * 60;
+/** How long a dispute can stay unresolved before it can be split evenly, in seconds (14 days). Matches `DISPUTE_TIMEOUT` in the contract. */
+export const DISPUTE_TIMEOUT_SECONDS = 14 * 24 * 60 * 60;
 /** Longest agreement text the document service stores, in UTF-8 bytes. */
 export const MAX_TERMS_BYTES = 50_000;
 /** Longest delivery text the document service stores, in UTF-8 bytes. */
