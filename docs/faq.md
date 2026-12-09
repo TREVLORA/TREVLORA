@@ -3,6 +3,12 @@
 ## Who holds the money?
 The escrow contract. Neither Trevlora nor any server can move it. Funds go only to the client or the freelancer, through the rules in the [contract reference](smart-contracts.md).
 
+## What if my freelancer disappears?
+If they have done nothing for 30 days (no submission, and you have not sent work back), you can take back any milestone they never delivered with **Reclaim (freelancer silent for 30 days)**. Their delivered milestones are not affected. You can also use a deadline refund if you set deadlines.
+
+## What if a dispute is never resolved?
+After 14 days either party, or the arbiter, can split the milestone evenly. Before then, the arbiter can still decide any split, and either party can concede.
+
 ## What happens if my client disappears?
 If the client set a **review period** when creating the escrow, you can claim payment for a submitted milestone once that period has passed without a response. If they set none, funds stay locked until a dispute is settled, so ask the client for a review period before you start. Only the client sets it, when creating the escrow.
 

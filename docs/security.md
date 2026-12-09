@@ -25,6 +25,8 @@
 
 ## Known limitations
 
+- **Freelancer inactivity.** If the freelancer never delivers, the client can take back an undelivered milestone after 30 days in which the freelancer has not funded, submitted or been sent work back (`claim_inactive_refund`). It needs no deadline and never touches a delivered or disputed milestone.
+- **Stuck disputes.** A dispute left unresolved for 14 days can be split evenly by the client, the freelancer or the arbiter (`resolve_expired_dispute`). An arbiter who is silent therefore costs the parties at most two weeks, and a party cannot freeze a milestone forever. The even split is a default, not a judgement on who is right: use an arbiter if you want one.
 - **Client inactivity.** If the client never reviews a submitted milestone, the freelancer can claim payment after the review period, *if the client set one at creation*. With no review period, or if the client disputes, funds stay locked until a party concedes or the arbiter rules.
 - **Auto-approval needs vigilance.** A client who sets a review period must review (approve, reject or dispute) within it. Use a period long enough to be realistic.
 - **Arbiter trust.** An arbiter can split a disputed milestone however it decides. Choose one both sides trust, or leave it out.

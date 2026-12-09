@@ -17,6 +17,7 @@ Milestone:  Pending ──submit──▶ Submitted ──approve──▶ Relea
               │  │                └─dispute──▶ Disputed ──resolve──▶ Resolved
               │  └─dispute──▶ Disputed
               └─(deadline passed, never submitted) claim_refund ──▶ Refunded
+              └─(30 days of freelancer silence) claim_inactive_refund ──▶ Refunded
 ```
 
 `Released`, `Refunded` and `Resolved` are terminal.
@@ -45,6 +46,8 @@ A client can set a review period when creating an escrow. It protects freelancer
 | `approve_milestone(id, i, expected_submission)` | client | `Submitted` → `Released`; pays the freelancer. Fails with `SubmissionMismatch` if the delivery was replaced after the client reviewed it |
 | `claim_refund(id, i)` | client | `Pending`, deadline passed, never submitted → `Refunded` |
 | `raise_dispute(id, i, caller)` | client or freelancer | `Pending`/`Submitted` → `Disputed` |
+| `claim_inactive_refund(id, i)` | client | `Pending`, never submitted, and 30 days since the freelancer side last acted (funding, a submission, or a rejection) → `Refunded`. No deadline needed |
+| `resolve_expired_dispute(id, i, caller)` | client, freelancer or arbiter | `Disputed` for 14 days or more → `Resolved`, split evenly (an odd unit goes to the client) |
 | `resolve_dispute(id, i, caller, to_freelancer)` | client (full payment only), freelancer (full refund only), or arbiter (any split) | `Disputed` → `Resolved` |
 | `cancel_escrow(id, caller)` | client or freelancer if `Created`; freelancer if `Funded` | Refunds all `Pending`/`Submitted` milestones; blocked while any is `Disputed` |
 | `set_token_allowed(token, bool)` | admin | Allowlist for **new** escrows. Existing escrows are unaffected |

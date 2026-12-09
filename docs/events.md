@@ -10,9 +10,9 @@ Every state change emits an event whose first topic is the event name (snake cas
 | `submission_rejected` | `escrow_id` | `milestone` | `reject_submission` |
 | `milestone_auto_approved` | `escrow_id` | `milestone` | `claim_auto_approval` |
 | `milestone_released` | `escrow_id` | `milestone`, `amount` | `approve_milestone`, `claim_auto_approval` |
-| `milestone_refunded` | `escrow_id` | `milestone`, `amount` | `claim_refund` |
+| `milestone_refunded` | `escrow_id` | `milestone`, `amount` | `claim_refund`, `claim_inactive_refund` |
 | `dispute_raised` | `escrow_id` | `milestone`, `raised_by` | `raise_dispute` |
-| `dispute_resolved` | `escrow_id` | `milestone`, `resolved_by`, `to_freelancer`, `to_client` | `resolve_dispute` |
+| `dispute_resolved` | `escrow_id` | `milestone`, `resolved_by`, `to_freelancer`, `to_client` | `resolve_dispute`, `resolve_expired_dispute` (then `resolved_by` is the caller, and the split is even) |
 | `escrow_completed` | `escrow_id` | none | the call that settles the last open milestone |
 | `escrow_cancelled` | `escrow_id` | `refunded` | `cancel_escrow` |
 | `token_allowlist_updated` | `token` | `allowed` | `set_token_allowed` |

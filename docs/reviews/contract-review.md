@@ -24,7 +24,7 @@ Backlog items are referenced as `B-nn` in [../backlog.md](../backlog.md).
 | `claim_refund` | client | `Pending`, no submission, deadline set and passed | refunds the milestone | Uses `<=`, so the exact deadline second is not yet refundable. |
 | `raise_dispute` | client or freelancer | `Pending` or `Submitted` | freezes the milestone | Either side can freeze at will (C-1, self-review 3). |
 | `resolve_dispute` | client, freelancer or arbiter | `Disputed`, 0 ≤ amount ≤ milestone | splits and pays | Client may only pay in full, freelancer only refund in full, arbiter any split. Status is set before payout and `pay` refuses to exceed `remaining()`. |
-| `cancel_escrow` | client or freelancer (`Created`), freelancer only (`Funded`) | no `Disputed` milestone | refunds `Pending` and `Submitted`, status `Cancelled` | A freelancer who cancels forfeits a delivery that is waiting for review. A funded client has no exit of their own (C-1). |
+| `cancel_escrow` | client or freelancer (`Created`), freelancer only (`Funded`) | no `Disputed` milestone | refunds `Pending` and `Submitted`, status `Cancelled` | A freelancer who cancels forfeits a delivery that is waiting for review. A funded client now has `claim_inactive_refund` (C-1, fixed). |
 | `get_escrow`, `get_milestone`, `escrow_count` | none | none | none | `get_escrow` bumps TTL only when sent as a transaction. |
 | `pay` (internal) | n/a | `0 < amount ≤ remaining()` | updates released or refunded, then transfers | One path for every payout, and the recipient is always the client or freelancer. |
 | `finish_if_done` (internal) | n/a | all milestones terminal | status `Completed`, final event | Called after the milestone's own event, so `escrow_completed` is always last. |
@@ -53,6 +53,8 @@ Backlog items are referenced as `B-nn` in [../backlog.md](../backlog.md).
 | C-10 | Info | A token issuer can freeze or claw back escrowed funds, and the contract cannot prevent it |
 
 ### C-1. A funded client with an absent freelancer has no exit (medium)
+**Fixed (B-08):** `claim_inactive_refund` lets the client take back an undelivered milestone after 30 days without freelancer activity. The text below describes the issue as found.
+
 After funding, only the freelancer can call `cancel_escrow`. The client's other exits are the deadline refund (needs a deadline) or a dispute that the freelancer concedes (or an arbiter rules on). If the freelancer disappears, no milestone has a deadline and there is no arbiter, the funds are locked until the freelancer returns. The client can raise a dispute, but without an arbiter the client's only resolution is to pay the freelancer in full.
 [security.md](../security.md) covers an inactive *client* but not an inactive *freelancer*, and self-review finding 3 covers disputes, not this.
 **Options:** warn on the create form when there is no deadline and no arbiter (cheap, B-07); or let the client cancel the `Pending` milestones with no submission after the funded escrow has seen no activity for a set period (a contract change, B-08, which needs a redeploy and a new audit pass).
@@ -71,6 +73,8 @@ The README says disputes can be split "unless both agreed on an arbiter up front
 TTL is extended whenever `load_escrow` runs inside a submitted transaction, so anyone can keep an escrow alive by sending a `get_escrow` transaction, but that is a quirk, not an interface. The funded balance lives in the token contract's own entry, which this contract does not extend. A small `extend_ttl(escrow_id)` function, plus a keeper script, would be cleaner. Added in B-12 (`extend_ttl`, `extend_token`, `scripts/keeper.sh`). Today [security.md](../security.md) only says expired escrows "need their TTL extended or restored".
 
 ### C-6. No timeout on disputes or arbiter silence (low)
+**Fixed (B-08):** `resolve_expired_dispute` splits a dispute evenly after 14 days. The text below describes the issue as found.
+
 Either party can always end a dispute by conceding, so funds are never permanently stuck while both parties exist. But an arbiter who stops responding cannot be replaced, and a party who refuses to concede keeps the milestone frozen. This is the same trade-off as self-review 3. A timeout after which an unresolved dispute can be split evenly or refunded would close it, at the cost of a new rule to audit (B-08).
 
 ### C-7. Any milestone order (info)
