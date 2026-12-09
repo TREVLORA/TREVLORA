@@ -14,6 +14,7 @@ const nav = [
   { href: "/", label: "Dashboard" },
   { href: "/escrows/new", label: "New escrow" },
   { href: "/verify", label: "Verify" },
+  { href: "/settings", label: "Settings" },
 ];
 
 /** Reads the URL, so it sits in its own Suspense boundary (required by cacheComponents). */
