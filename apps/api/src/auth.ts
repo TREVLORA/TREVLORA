@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Keypair, WebAuth } from "@stellar/stellar-sdk";
 
 /**
@@ -29,9 +29,17 @@ export function createChallenge(cfg: AuthConfig, account: string): string {
   );
 }
 
-/** Verify a signed challenge. Returns the authenticated account, or throws. */
-export function verifyChallenge(cfg: AuthConfig, signedChallenge: string): string {
-  const { clientAccountID } = WebAuth.readChallengeTx(
+export interface VerifiedChallenge {
+  account: string;
+  /** Hash of the challenge transaction, the same however many signatures it carries. One use only. */
+  challengeId: string;
+  /** When the challenge stops being valid, in seconds since the epoch. */
+  expiresAt: number;
+}
+
+/** Verify a signed challenge. Returns who signed it and which challenge it was, or throws. */
+export function verifyChallenge(cfg: AuthConfig, signedChallenge: string): VerifiedChallenge {
+  const { clientAccountID, tx } = WebAuth.readChallengeTx(
     signedChallenge,
     cfg.serverKeypair.publicKey(),
     cfg.networkPassphrase,
@@ -48,26 +56,39 @@ export function verifyChallenge(cfg: AuthConfig, signedChallenge: string): strin
     cfg.homeDomain,
   );
   if (!signers.includes(clientAccountID)) throw new Error("Challenge is not signed by the account");
-  return clientAccountID;
+  return {
+    account: clientAccountID,
+    challengeId: tx.hash().toString("hex"),
+    expiresAt: Number(tx.timeBounds?.maxTime ?? 0),
+  };
+}
+
+/** A fresh, unguessable session id. */
+export function newSessionId(): string {
+  return randomBytes(16).toString("hex");
 }
 
 const b64 = (b: Buffer | string) => Buffer.from(b).toString("base64url");
 
-export function issueToken(cfg: AuthConfig, account: string, now = Date.now()): string {
-  const payload = b64(JSON.stringify({ sub: account, exp: Math.floor(now / 1000) + cfg.tokenTtl }));
+/** `sid` names the session on the server, which can end it before the token expires. */
+export function issueToken(cfg: AuthConfig, account: string, sid: string, now = Date.now()): string {
+  const payload = b64(JSON.stringify({ sub: account, sid, exp: Math.floor(now / 1000) + cfg.tokenTtl }));
   return `${payload}.${sign(cfg.tokenSecret, payload)}`;
 }
 
-/** Returns the account for a valid, unexpired token, otherwise null. */
-export function readToken(cfg: AuthConfig, token: string, now = Date.now()): string | null {
+/**
+ * Returns the account and session id for a validly signed, unexpired token, otherwise null.
+ * It cannot know whether the session was revoked: check that against the database.
+ */
+export function readToken(cfg: AuthConfig, token: string, now = Date.now()): { account: string; sid: string } | null {
   const [payload, sig, extra] = token.split(".");
   if (!payload || !sig || extra !== undefined) return null;
   const expected = Buffer.from(sign(cfg.tokenSecret, payload));
   const given = Buffer.from(sig);
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
-    const { sub, exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { sub: string; exp: number };
-    return typeof sub === "string" && exp * 1000 > now ? sub : null;
+    const { sub, sid, exp } = JSON.parse(Buffer.from(payload, "base64url").toString()) as { sub: string; sid: string; exp: number };
+    return typeof sub === "string" && typeof sid === "string" && sid.length > 0 && exp * 1000 > now ? { account: sub, sid } : null;
   } catch {
     return null;
   }

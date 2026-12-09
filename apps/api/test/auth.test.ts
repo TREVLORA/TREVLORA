@@ -12,19 +12,24 @@ const cfg = (over: Partial<AuthConfig> = {}): AuthConfig => ({
 });
 const ACCOUNT = Keypair.random().publicKey();
 const NOW = 1_800_000_000_000;
+const SID = "0123456789abcdef0123456789abcdef";
 
 describe("session tokens", () => {
   it("round-trip to the account they were issued for", () => {
     const c = cfg();
-    expect(readToken(c, issueToken(c, ACCOUNT, NOW), NOW + 1000)).toBe(ACCOUNT);
+    expect(readToken(c, issueToken(c, ACCOUNT, SID, NOW), NOW + 1000)).toEqual({ account: ACCOUNT, sid: SID });
+  });
+  it("are refused when they name no session", () => {
+    const c = cfg();
+    expect(readToken(c, issueToken(c, ACCOUNT, "", NOW), NOW)).toBeNull();
   });
 });
 
 describe("token expiry", () => {
   it("is exclusive at the expiry second", () => {
     const c = cfg({ tokenTtl: 60 });
-    const token = issueToken(c, ACCOUNT, NOW);
-    expect(readToken(c, token, NOW + 59_999)).toBe(ACCOUNT);
+    const token = issueToken(c, ACCOUNT, SID, NOW);
+    expect(readToken(c, token, NOW + 59_999)?.account).toBe(ACCOUNT);
     expect(readToken(c, token, NOW + 60_000)).toBeNull();
     expect(readToken(c, token, NOW + 3_600_000)).toBeNull();
   });
@@ -32,12 +37,12 @@ describe("token expiry", () => {
 
 describe("token tampering", () => {
   it("rejects a token signed with another secret", () => {
-    const token = issueToken(cfg({ tokenSecret: "one" }), ACCOUNT, NOW);
+    const token = issueToken(cfg({ tokenSecret: "one" }), ACCOUNT, SID, NOW);
     expect(readToken(cfg({ tokenSecret: "two" }), token, NOW)).toBeNull();
   });
   it("rejects an edited payload", () => {
     const c = cfg();
-    const [, sig] = issueToken(c, ACCOUNT, NOW).split(".");
+    const [, sig] = issueToken(c, ACCOUNT, SID, NOW).split(".");
     const other = Buffer.from(JSON.stringify({ sub: Keypair.random().publicKey(), exp: 9_999_999_999 })).toString("base64url");
     expect(readToken(c, `${other}.${sig}`, NOW)).toBeNull();
   });
@@ -59,7 +64,18 @@ describe("SEP-10 challenges", () => {
   it("authenticate the account that signed", () => {
     const c = cfg();
     const kp = Keypair.random();
-    expect(verifyChallenge(c, sign(createChallenge(c, kp.publicKey()), kp))).toBe(kp.publicKey());
+    const v = verifyChallenge(c, sign(createChallenge(c, kp.publicKey()), kp));
+    expect(v.account).toBe(kp.publicKey());
+    expect(v.challengeId).toMatch(/^[0-9a-f]{64}$/);
+    expect(v.expiresAt).toBeGreaterThan(Date.now() / 1000);
+  });
+  it("give the same id however it is signed, and a different one for each challenge", () => {
+    const c = cfg();
+    const kp = Keypair.random();
+    const xdr = createChallenge(c, kp.publicKey());
+    const once = verifyChallenge(c, sign(xdr, kp));
+    expect(verifyChallenge(c, sign(xdr, kp)).challengeId).toBe(once.challengeId);
+    expect(verifyChallenge(c, sign(createChallenge(c, kp.publicKey()), kp)).challengeId).not.toBe(once.challengeId);
   });
   it("reject a challenge signed by someone else", () => {
     const c = cfg();

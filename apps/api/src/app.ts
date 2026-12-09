@@ -3,7 +3,8 @@ import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
 import { containsNul, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
-import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
+import { createChallenge, issueToken, newSessionId, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
+import { consumeChallenge, createSession, revokeAllSessions, revokeSession, sessionActive } from "./sessions.js";
 import { cacheEscrows, ChainUnavailableError, withTimeout, type ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
@@ -40,7 +41,7 @@ export interface AppDeps {
   trustProxy?: boolean;
 }
 
-type Env = { Variables: { account: string } };
+type Env = { Variables: { account: string; session: string } };
 
 export function createApp(deps: AppDeps) {
   const { db, chain, auth, contractId } = deps;
@@ -124,6 +125,8 @@ export function createApp(deps: AppDeps) {
         { method: "GET", path: "/ready", auth: false },
         { method: "GET", path: "/auth/challenge?account=G...", auth: false },
         { method: "POST", path: "/auth/token", auth: false },
+        { method: "POST", path: "/auth/logout", auth: "session" },
+        { method: "POST", path: "/auth/logout-all", auth: "session" },
         { method: "PUT", path: "/escrows/:id/terms", auth: "any party" },
         { method: "PUT", path: "/escrows/:id/milestones/:i/delivery", auth: "freelancer" },
         { method: "GET", path: "/escrows/:id/documents", auth: "any party" },
@@ -142,23 +145,43 @@ export function createApp(deps: AppDeps) {
   app.post("/auth/token", byIp, async (c) => {
     const body = await c.req.json<{ transaction?: string }>().catch(() => ({}) as { transaction?: string });
     if (!body.transaction) return c.json({ error: "Missing transaction" }, 400);
+    let verified;
     try {
-      const account = verifyChallenge(auth, body.transaction);
-      return c.json({ token: issueToken(auth, account), account, expiresIn: auth.tokenTtl });
+      verified = verifyChallenge(auth, body.transaction);
     } catch {
       return c.json({ error: "Invalid or unsigned challenge" }, 401);
     }
+    // A challenge signs one session. Replaying a captured one must not open another.
+    if (!(await consumeChallenge(db, verified.challengeId, verified.expiresAt))) {
+      return c.json({ error: "This sign-in request was already used. Ask for a new one." }, 401);
+    }
+    const sid = newSessionId();
+    await createSession(db, sid, verified.account, Math.floor(Date.now() / 1000) + auth.tokenTtl);
+    return c.json({ token: issueToken(auth, verified.account, sid), account: verified.account, expiresIn: auth.tokenTtl });
   });
 
   // ---- documents ------------------------------------------------------------
 
   const guard = async (c: Context<Env>, next: () => Promise<void>) => {
     const header = c.req.header("Authorization") ?? "";
-    const account = header.startsWith("Bearer ") ? readToken(auth, header.slice(7)) : null;
-    if (!account) return c.json({ error: "Sign in with your wallet first" }, 401);
-    c.set("account", account);
+    const session = header.startsWith("Bearer ") ? readToken(auth, header.slice(7)) : null;
+    // A correctly signed token still has to name a live session: it may have been ended.
+    if (!session || !(await sessionActive(db, session.sid, session.account))) {
+      return c.json({ error: "Sign in with your wallet first" }, 401);
+    }
+    c.set("account", session.account);
+    c.set("session", session.sid);
     await next();
   };
+
+  // End this session, or every session of the account. Safe to repeat.
+  app.post("/auth/logout", guard, async (c) => {
+    await revokeSession(db, c.get("session"));
+    return c.json({ ok: true });
+  });
+  app.post("/auth/logout-all", guard, async (c) => {
+    return c.json({ ok: true, ended: await revokeAllSessions(db, c.get("account")) });
+  });
 
   /** Load the escrow named in the URL and the caller's role in it. */
   async function load(c: Context<Env>, fresh = false): Promise<{ id: bigint; escrow: EscrowView; role: Role } | Response> {

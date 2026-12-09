@@ -23,6 +23,20 @@ CREATE TABLE IF NOT EXISTS documents (
   UNIQUE (contract_id, escrow_id, kind, milestone, hash)
 )`,
   `CREATE INDEX IF NOT EXISTS documents_escrow_idx ON documents (contract_id, escrow_id)`,
+  // A signed sign-in challenge works once. The row is kept until the challenge would have expired anyway.
+  `CREATE TABLE IF NOT EXISTS used_challenges (
+  id         TEXT        PRIMARY KEY,
+  expires_at TIMESTAMPTZ NOT NULL
+)`,
+  `CREATE INDEX IF NOT EXISTS used_challenges_expiry_idx ON used_challenges (expires_at)`,
+  // Sessions live on the server so one can be ended before its token expires.
+  `CREATE TABLE IF NOT EXISTS sessions (
+  id         TEXT        PRIMARY KEY,
+  account    TEXT        NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  revoked_at TIMESTAMPTZ
+)`,
+  `CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions (account)`,
 ];
 
 export interface PoolSettings {

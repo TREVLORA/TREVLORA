@@ -59,7 +59,7 @@ beforeAll(async () => {
 afterAll(() => db.close());
 beforeEach(async () => {
   escrow = await makeEscrow();
-  await db.query("TRUNCATE documents");
+  await db.query("TRUNCATE documents, sessions, used_challenges");
   app = createApp({ db, chain, auth, contractId: CONTRACT, allowedOrigins: ["http://localhost:3000"] });
 });
 
@@ -109,8 +109,8 @@ describe("sign-in (SEP-10)", () => {
   });
 
   it("tokens expire and can't be forged", () => {
-    const t = issueToken(auth, client.publicKey(), 0);
-    expect(readToken(auth, t, 1000)).toBe(client.publicKey());
+    const t = issueToken(auth, client.publicKey(), "sid1", 0);
+    expect(readToken(auth, t, 1000)).toEqual({ account: client.publicKey(), sid: "sid1" });
     expect(readToken(auth, t, 3_601_000)).toBeNull();
     expect(readToken(auth, t.slice(0, -2) + "xx", 1000)).toBeNull();
     expect(readToken({ ...auth, tokenSecret: "other" }, t, 1000)).toBeNull();
@@ -366,6 +366,65 @@ describe("fallbacks", () => {
     const res = await app.request("/nope");
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: "Not found" });
+  });
+});
+
+describe("single-use challenges and revocable sessions", () => {
+  const signedChallenge = async (kp: Keypair) => {
+    const ch = await app.request(`/auth/challenge?account=${kp.publicKey()}`);
+    const { transaction } = (await ch.json()) as { transaction: string };
+    const tx = TransactionBuilder.fromXDR(transaction, Networks.TESTNET);
+    tx.sign(kp);
+    return tx.toXDR();
+  };
+  const exchange = (transaction: string) =>
+    app.request("/auth/token", { method: "POST", body: JSON.stringify({ transaction }), headers: { "Content-Type": "application/json" } });
+
+  it("accepts a signed challenge once, and refuses a replay", async () => {
+    const signed = await signedChallenge(client);
+    const first = await exchange(signed);
+    expect(first.status).toBe(200);
+    const replay = await exchange(signed);
+    expect(replay.status).toBe(401);
+    expect(((await replay.json()) as { error: string }).error).toMatch(/already used/);
+  });
+
+  it("still lets the same wallet sign in again with a new challenge", async () => {
+    expect((await exchange(await signedChallenge(client))).status).toBe(200);
+    expect((await exchange(await signedChallenge(client))).status).toBe(200);
+  });
+
+  it("logout ends that session only", async () => {
+    const a = await login(client);
+    const b = await login(client);
+    expect((await call("/escrows/1/documents", a)).status).toBe(200);
+    expect((await call("/auth/logout", a, "POST")).status).toBe(200);
+    expect((await call("/escrows/1/documents", a)).status).toBe(401);
+    expect((await call("/escrows/1/documents", b)).status).toBe(200);
+    expect((await call("/auth/logout", a, "POST")).status).toBe(401); // already ended
+  });
+
+  it("logout-all ends every session of the account, and no one else's", async () => {
+    const a = await login(client);
+    const b = await login(client);
+    const other = await login(freelancer);
+    const res = await call("/auth/logout-all", a, "POST");
+    expect(((await res.json()) as { ended: number }).ended).toBe(2);
+    expect((await call("/escrows/1/documents", a)).status).toBe(401);
+    expect((await call("/escrows/1/documents", b)).status).toBe(401);
+    expect((await call("/escrows/1/documents", other)).status).toBe(200);
+  });
+
+  it("refuses a correctly signed token whose session does not exist", async () => {
+    const forged = issueToken(auth, client.publicKey(), "nosuchsession");
+    expect((await call("/escrows/1/documents", forged)).status).toBe(401);
+  });
+
+  it("does not let a token act as another account's session", async () => {
+    const real = await login(client);
+    const sid = readToken(auth, real)!.sid;
+    const stolen = issueToken(auth, freelancer.publicKey(), sid);
+    expect((await call("/escrows/1/documents", stolen)).status).toBe(401);
   });
 });
 
