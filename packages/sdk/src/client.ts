@@ -281,14 +281,14 @@ export class Trevlora {
 
   async getEscrow(escrowId: bigint | number): Promise<EscrowView> {
     const tx = await this.reader.get_escrow({ escrow_id: BigInt(escrowId) });
-    const res = tx.result;
+    const res = this.readResult(tx);
     if (res.isErr()) throw this.toError(res.unwrapErr());
     const raw = res.unwrap();
     return this.view(raw, await this.tokenDecimals(raw.token));
   }
 
   async escrowCount(): Promise<number> {
-    return Number((await this.reader.escrow_count()).result);
+    return Number(this.readResult(await this.reader.escrow_count()));
   }
 
   /**
@@ -389,7 +389,7 @@ export class Trevlora {
   }
 
   async isTokenAllowed(token: string): Promise<boolean> {
-    return (await this.reader.is_token_allowed({ token })).result;
+    return this.readResult(await this.reader.is_token_allowed({ token }));
   }
 
   // -------------------------------------------------------------- internal
@@ -400,6 +400,36 @@ export class Trevlora {
   }
 
   private docToName?: Map<string, string>;
+
+  /**
+   * The simulated result of a call. If the network has archived what the call needs to read, the
+   * Stellar SDK throws a generic error telling the developer to set `restore`. Turn that into
+   * `EscrowArchived`, which says what to do: call `restoreEscrow`.
+   */
+  private readResult<T>(tx: { result: T }): T {
+    try {
+      return tx.result;
+    } catch (e) {
+      if (isArchivedError(e)) throw new TrevloraError("EscrowArchived", undefined, e);
+      throw e;
+    }
+  }
+
+  /**
+   * Bring an archived escrow back. The network archives data nobody has paid to keep alive, and a
+   * restore is a transaction the connected account signs and pays a small fee for. It changes
+   * nothing about the escrow. Resolves once the data is live again; then repeat what failed.
+   * Does nothing if the escrow isn't archived.
+   */
+  async restoreEscrow(escrowId: bigint | number): Promise<void> {
+    this.requireAccount();
+    try {
+      await this.contract.get_escrow({ escrow_id: BigInt(escrowId) }, { restore: true });
+    } catch (e) {
+      if (e instanceof TrevloraError) throw e;
+      throw classifySendError(e);
+    }
+  }
 
   private toError(err: unknown): TrevloraError {
     if (!this.docToName) {
@@ -443,7 +473,7 @@ export class Trevlora {
   ): Promise<TxResult<T>> {
     this.requireAccount();
     // Surface contract errors from simulation before asking the wallet to sign.
-    const simulated = tx.result;
+    const simulated = this.readResult(tx);
     if (simulated.isErr()) throw this.toError(simulated.unwrapErr());
     let sent;
     try {
@@ -494,6 +524,14 @@ export class Trevlora {
       })),
     };
   }
+}
+
+/** True for the Stellar SDK's "restore some contract state first" failure. */
+export function isArchivedError(e: unknown): boolean {
+  return (
+    e instanceof AssembledTransaction.Errors.ExpiredState ||
+    /restore some contract state/i.test((e as { message?: string } | null)?.message ?? "")
+  );
 }
 
 /** The hash of the transaction as signed, once signing has succeeded. Before that there is none. */

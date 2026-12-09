@@ -440,3 +440,45 @@ describe("transaction options", () => {
     expect(o.server).toBe(t.rpc);
   });
 });
+
+describe("archived escrows", () => {
+  /** What the Stellar SDK does when the network archived what a call must read. */
+  const archived = () => ({
+    get result(): never {
+      throw new AssembledTransaction.Errors.ExpiredState("You need to restore some contract state before you can invoke this method.");
+    },
+  });
+
+  it("reading an archived escrow throws EscrowArchived, not a raw SDK error", async () => {
+    const t = client({ get_escrow: async () => archived() });
+    await expect(t.getEscrow(4)).rejects.toMatchObject({ name: "TrevloraError", code: "EscrowArchived" });
+  });
+
+  it("writing to an archived escrow throws EscrowArchived before asking the wallet to sign", async () => {
+    const signAndSend = vi.fn();
+    const t = client({ approve_milestone: async () => Object.assign(archived(), { signAndSend }) });
+    await expect(t.approveMilestone(4, 0, "ab".repeat(32))).rejects.toMatchObject({ code: "EscrowArchived" });
+    expect(signAndSend).not.toHaveBeenCalled();
+  });
+
+  it("explains itself", () => {
+    expect(ERROR_MESSAGES.EscrowArchived).toMatch(/restore/i);
+  });
+
+  it("restoreEscrow asks the contract client to restore, once", async () => {
+    const get = vi.fn(async () => ({}));
+    const t = client({ get_escrow: get });
+    await t.restoreEscrow(4);
+    expect(get).toHaveBeenCalledWith({ escrow_id: 4n }, { restore: true });
+  });
+
+  it("restoreEscrow reports a refusal in the wallet as UserRejected", async () => {
+    const t = client({ get_escrow: async () => { throw new AssembledTransaction.Errors.UserRejected("declined"); } });
+    await expect(t.restoreEscrow(4)).rejects.toMatchObject({ code: "UserRejected" });
+  });
+
+  it("restoreEscrow needs a connected account", async () => {
+    const t = new Trevlora({ contractId: CONTRACT });
+    await expect(t.restoreEscrow(4)).rejects.toThrow();
+  });
+});
