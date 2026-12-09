@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { Trevlora, TrevloraDocs } from "@trevlora/sdk";
+import { clearSessions } from "./local-data";
 import { API_URL, CONTRACT_ID, NETWORK } from "./config";
 import { setTxPhase } from "./tx-status";
 
@@ -73,6 +74,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const disconnect = useCallback(async () => {
     if (kitPromise) await (await kitPromise).disconnect().catch(() => {});
     localStorage.removeItem(STORAGE_KEY);
+    // A document-service sign-in is private to the person who made it. Don't leave it for the next one.
+    clearSessions(sessionStorage);
     setAddress(null);
   }, []);
 
