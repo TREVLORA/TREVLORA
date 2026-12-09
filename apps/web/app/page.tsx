@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EscrowView } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
-import { tokenSymbol } from "@/lib/config";
+import { CONTRACT_ID, tokenSymbol } from "@/lib/config";
+import { hiddenKey, parseHidden, serializeHidden } from "@/lib/hidden";
 import { DASHBOARD_FILTERS, filterCounts, hasDispute, matchesFilter, pendingActions, sortForDashboard, type DashboardFilter } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
 import { Reveal } from "@/components/reveal";
@@ -78,6 +79,20 @@ function Dashboard({ address }: { address: string }) {
   const [error, setError] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<number[]>([]);
   const [filter, setFilter] = useState<DashboardFilter>("All");
+  // Invitations the person chose to hide, kept in this browser.
+  const [hidden, setHidden] = useState<Set<string>>(() =>
+    typeof window === "undefined" ? new Set() : parseHidden(localStorage.getItem(hiddenKey(CONTRACT_ID, address))),
+  );
+  const [showHidden, setShowHidden] = useState(false);
+  function setHiddenId(id: string, hide: boolean) {
+    setHidden((prev) => {
+      const next = new Set(prev);
+      if (hide) next.add(id);
+      else next.delete(id);
+      localStorage.setItem(hiddenKey(CONTRACT_ID, address), serializeHidden(next));
+      return next;
+    });
+  }
 
   const [version, setVersion] = useState(0);
   const load = useCallback(() => setVersion((v) => v + 1), []);
@@ -99,10 +114,22 @@ function Dashboard({ address }: { address: string }) {
   }, [trevlora, address, version]);
 
   const shown = useMemo(
-    () => sortForDashboard((escrows ?? []).filter((e) => matchesFilter(e, filter, address)), address),
-    [escrows, filter, address],
+    () =>
+      sortForDashboard(
+        (escrows ?? []).filter(
+          (e) => matchesFilter(e, filter, address) && (filter !== "Invitations" || showHidden || !hidden.has(e.id.toString())),
+        ),
+        address,
+      ),
+    [escrows, filter, address, hidden, showHidden],
   );
-  const counts = useMemo(() => filterCounts(escrows ?? [], address), [escrows, address]);
+  const counts = useMemo(() => {
+    const c = filterCounts(escrows ?? [], address);
+    // Hidden invitations don't count towards the badge.
+    c.Invitations -= (escrows ?? []).filter((e) => matchesFilter(e, "Invitations", address) && hidden.has(e.id.toString())).length;
+    return c;
+  }, [escrows, address, hidden]);
+  const hiddenCount = (escrows ?? []).filter((e) => matchesFilter(e, "Invitations", address) && hidden.has(e.id.toString())).length;
 
   const stats = useMemo(() => {
     const locked = new Map<string, number>();
@@ -185,7 +212,7 @@ function Dashboard({ address }: { address: string }) {
         </div>
       ) : shown.length === 0 ? (
         <Card className="py-10 text-center">
-          <p className="font-medium">{escrows.length === 0 ? "No escrows yet" : "Nothing here"}</p>
+          <p className="font-medium">{escrows.length === 0 ? "No escrows yet" : filter === "Invitations" ? "No invitations" : "Nothing here"}</p>
           <p className="mt-1 text-sm text-slate-600">
             {escrows.length === 0
               ? "Create an escrow to hire someone, or share your address with a client."
@@ -198,11 +225,35 @@ function Dashboard({ address }: { address: string }) {
           )}
         </Card>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {shown.map((e) => (
-            <EscrowCard key={e.id.toString()} escrow={e} address={address} />
-          ))}
+        <div className="space-y-3">
+          {filter === "Invitations" && (
+            <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <strong>These were created by other people.</strong> Anyone can name any account in an escrow, so nothing here means someone
+              agreed to work with you. Nothing is locked in them yet. Check who the client is before you do any work, and hide the ones you
+              don&apos;t recognise.
+            </p>
+          )}
+          <div className="grid gap-4 md:grid-cols-2">
+            {shown.map((e) => {
+              const id = e.id.toString();
+              return (
+                <div key={id} className="space-y-1.5">
+                  <EscrowCard escrow={e} address={address} />
+                  {filter === "Invitations" && (
+                    <Button variant="ghost" onClick={() => setHiddenId(id, !hidden.has(id))}>
+                      {hidden.has(id) ? "Show again" : "Hide this invitation"}
+                    </Button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
+      )}
+      {filter === "Invitations" && hiddenCount > 0 && (
+        <Button variant="ghost" onClick={() => setShowHidden((v) => !v)}>
+          {showHidden ? "Hide the ones I hid" : `Show ${hiddenCount} hidden`}
+        </Button>
       )}
     </div>
   );
