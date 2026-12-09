@@ -10,6 +10,7 @@ import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/
 import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
+import { downloadText, termsFilename } from "@/lib/terms-file";
 import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -722,6 +723,9 @@ function TermsCard({
     }
   }
 
+  // The text we can offer for download: what the service returned, else this browser's own copy.
+  const saveable = (state === "idle" && documents?.terms?.content) || local;
+
   // Any party can restore the text, because only text matching the on-chain fingerprint is accepted.
   async function sharePasted() {
     if ((await sha256(pasted)).toString("hex") !== escrow.termsHash) {
@@ -750,6 +754,16 @@ function TermsCard({
         </p>
       )}
       {state === "idle" && documents?.terms && <DocContent content={documents.terms.content} onChain={escrow.termsHash} />}
+      {saveable && (
+        <Button variant="secondary" onClick={() => downloadText(termsFilename(escrow.id, escrow.termsHash), saveable)}>
+          Download a copy of the terms
+        </Button>
+      )}
+      <p className="text-xs text-slate-500">
+        Only the fingerprint of these terms is on-chain. The text is kept by the document service, and a copy in this browser. If it is ever
+        lost, anyone who kept a copy can restore it with &ldquo;I have the original text&rdquo;, and it is accepted only if it matches the
+        fingerprint. Keep a download somewhere safe.
+      </p>
       {state === "idle" && documents && !documents.terms && (
         <>
           <p className="text-sm text-slate-600">
