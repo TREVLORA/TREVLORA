@@ -10,12 +10,12 @@ const T0 = new Date("2027-01-10T12:00:00Z");
 
 const ms = (over: Partial<MilestoneView> = {}): MilestoneView => ({
   index: 0, title: "Design", amount: "100", deadline: null, status: "Pending",
-  submission: null, submittedAt: null, disputedBy: null, ...over,
+  submission: null, submittedAt: null, disputedBy: null, disputedAt: null, ...over,
 });
 const escrow = (over: Partial<EscrowView> = {}, milestones: MilestoneView[] = [ms()]): EscrowView => ({
   id: 1n, idString: "1", client: CLIENT, freelancer: FREELANCER, arbiter: ARBITER, token: "C", termsHash: "00",
   reviewPeriod: 0, totalAmount: "100", fundedAmount: "100", releasedAmount: "0", refundedAmount: "0",
-  remainingAmount: "100", status: "Funded", createdAt: T0, milestones, ...over,
+  remainingAmount: "100", status: "Funded", createdAt: T0, lastActivity: T0, milestones, ...over,
 });
 
 describe("roleOf", () => {
@@ -397,5 +397,18 @@ describe("invitations", () => {
     }
     expect(matchesFilter(created, "In progress", CLIENT)).toBe(true);
     expect(filterCounts([created, escrow({ id: 2n })], FREELANCER).Invitations).toBe(1);
+  });
+});
+
+describe("pendingActions: taking back from a silent freelancer", () => {
+  const later = new Date(T0.getTime() + 30 * DAY * 1000);
+  it("tells the client once 30 days have passed, and not before", () => {
+    const e = escrow();
+    expect(pendingActions(e, CLIENT, new Date(later.getTime() - 1))).toEqual([]);
+    expect(pendingActions(e, CLIENT, later)).toEqual(['Take back "Design" (freelancer silent for 30 days)']);
+  });
+  it("tells nobody else, and skips delivered milestones", () => {
+    expect(pendingActions(escrow(), FREELANCER, later)).toEqual(['Deliver "Design"']);
+    expect(pendingActions(escrow({}, [ms({ status: "Submitted", submission: "ab", submittedAt: T0 })]), CLIENT, later)).toEqual(['Review "Design"']);
   });
 });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canClaimAutoApproval, containsNul, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute, containsNul, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
@@ -558,6 +558,26 @@ function MilestoneRow({
             </Button>
           )}
 
+          {role === "client" && canClaimInactiveRefund(escrow, m.index) && (
+            <Button
+              variant="secondary"
+              loading={pending === key("inactive")}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Take this milestone back?",
+                  message: `The freelancer has done nothing for 30 days. ${m.amount} ${symbol} returns to you and this milestone ends.`,
+                  confirmLabel: "Take it back",
+                  cancelLabel: "Go back",
+                  tone: "danger",
+                });
+                if (ok)
+                  run(key("inactive"), `${m.amount} ${symbol} refunded to you.`, () => trevlora.claimInactiveRefund(id, m.index));
+              }}
+            >
+              Reclaim (freelancer silent for 30 days)
+            </Button>
+          )}
+
           {isParty && open && (
             <Button
               variant="danger"
@@ -578,6 +598,24 @@ function MilestoneRow({
             </Button>
           )}
 
+          {role !== "viewer" && canResolveExpiredDispute(escrow, m.index) && (
+            <Button
+              variant="secondary"
+              loading={pending === key("timeout")}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Split this dispute evenly?",
+                  message: `The dispute is more than 14 days old. ${halfOf(m.amount)} ${symbol} goes to the freelancer and the rest to the client. This is final.`,
+                  confirmLabel: "Split evenly",
+                  cancelLabel: "Go back",
+                  tone: "danger",
+                });
+                if (ok) run(key("timeout"), "Dispute split evenly.", () => trevlora.resolveExpiredDispute(id, m.index));
+              }}
+            >
+              Split evenly (unresolved for 14 days)
+            </Button>
+          )}
           {m.status === "Disputed" && role === "client" && (
             <Button
               loading={pending === key("resolve")}

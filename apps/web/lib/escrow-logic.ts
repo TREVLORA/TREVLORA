@@ -1,4 +1,4 @@
-import { autoApprovalAt, canClaimAutoApproval, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { autoApprovalAt, canClaimAutoApproval, canClaimInactiveRefund, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 
 export type Role = "client" | "freelancer" | "arbiter" | "viewer";
 
@@ -25,6 +25,7 @@ export function pendingActions(escrow: EscrowView, address: string | null, now =
     if (role === "freelancer" && canClaimAutoApproval(escrow, m.index, now)) out.push(`Claim payment for "${m.title}"`);
     if (role === "freelancer" && m.status === "Pending") out.push(`Deliver "${m.title}"`);
     if (m.status === "Disputed" && role !== "viewer") out.push(`Resolve dispute on "${m.title}"`);
+    if (role === "client" && canClaimInactiveRefund(escrow, m.index, now)) out.push(`Take back "${m.title}" (freelancer silent for 30 days)`);
   }
   return out;
 }
