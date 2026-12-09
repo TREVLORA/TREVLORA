@@ -1,43 +1,14 @@
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { migrate, MIGRATIONS } from "./migrations.js";
 
 /** Minimal query interface shared by PostgreSQL (production) and PGlite (dev/tests). */
 export interface Db {
   query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]>;
+  /** Run several statements, with no parameters, as one batch that succeeds or fails as a whole. For migrations. */
+  exec(sql: string): Promise<void>;
   close(): Promise<void>;
 }
-
-const SCHEMA = [`
-CREATE TABLE IF NOT EXISTS documents (
-  id          BIGSERIAL PRIMARY KEY,
-  contract_id TEXT        NOT NULL,
-  escrow_id   BIGINT      NOT NULL,
-  kind        TEXT        NOT NULL CHECK (kind IN ('terms', 'delivery')),
-  -- -1 for terms, the milestone index for deliveries
-  milestone   INTEGER     NOT NULL DEFAULT -1,
-  -- lowercase hex SHA-256 of content; equals the hash stored on-chain
-  hash        TEXT        NOT NULL CHECK (hash ~ '^[0-9a-f]{64}$'),
-  content     TEXT        NOT NULL,
-  author      TEXT        NOT NULL,
-  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
-  UNIQUE (contract_id, escrow_id, kind, milestone, hash)
-)`,
-  `CREATE INDEX IF NOT EXISTS documents_escrow_idx ON documents (contract_id, escrow_id)`,
-  // A signed sign-in challenge works once. The row is kept until the challenge would have expired anyway.
-  `CREATE TABLE IF NOT EXISTS used_challenges (
-  id         TEXT        PRIMARY KEY,
-  expires_at TIMESTAMPTZ NOT NULL
-)`,
-  `CREATE INDEX IF NOT EXISTS used_challenges_expiry_idx ON used_challenges (expires_at)`,
-  // Sessions live on the server so one can be ended before its token expires.
-  `CREATE TABLE IF NOT EXISTS sessions (
-  id         TEXT        PRIMARY KEY,
-  account    TEXT        NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ
-)`,
-  `CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions (account)`,
-];
 
 export interface PoolSettings {
   /** Most connections held open. */
@@ -78,12 +49,15 @@ export function createPool(
   return pool;
 }
 
-export async function openDb(databaseUrl?: string, settings: PoolSettings = DEFAULT_POOL): Promise<Db> {
+/** Connect without touching the schema. `openDb` is this plus applying migrations. */
+export async function openDbWithoutMigrating(databaseUrl?: string, settings: PoolSettings = DEFAULT_POOL): Promise<Db> {
   let db: Db;
   if (databaseUrl) {
     const pool = createPool(databaseUrl, settings);
     db = {
       query: async (sql, params) => (await pool.query(sql, params as unknown[])).rows,
+      // Without parameters pg sends a simple query, and a batch of statements in one is a single transaction.
+      exec: async (sql) => void (await pool.query(sql)),
       close: () => pool.end(),
     };
   } else {
@@ -92,10 +66,16 @@ export async function openDb(databaseUrl?: string, settings: PoolSettings = DEFA
     const lite = new PGlite(process.env.PGLITE_DIR);
     db = {
       query: async (sql, params) => (await lite.query(sql, params as unknown[])).rows as never,
+      exec: async (sql) => void (await lite.exec(sql)),
       close: () => lite.close(),
     };
   }
-  // One statement per query: the drivers use prepared statements.
-  for (const stmt of SCHEMA) await db.query(stmt);
+  return db;
+}
+
+/** Connect and bring the schema up to date. See migrations.ts, and `pnpm migrate` to inspect it. */
+export async function openDb(databaseUrl?: string, settings: PoolSettings = DEFAULT_POOL): Promise<Db> {
+  const db = await openDbWithoutMigrating(databaseUrl, settings);
+  await migrate(db, MIGRATIONS, (m) => console.log(m));
   return db;
 }

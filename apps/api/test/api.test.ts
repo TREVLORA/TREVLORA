@@ -475,7 +475,7 @@ describe("readiness and upstream timeouts", () => {
   });
 
   it("is not ready when the database is down", async () => {
-    const broken: Db = { query: async () => { throw new Error("gone"); }, close: async () => {} };
+    const broken: Db = { query: async () => { throw new Error("gone"); }, exec: async () => {}, close: async () => {} };
     const res = await make({ ping: async () => {} }, broken).request("/ready");
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ ok: false, database: false, rpc: true });
