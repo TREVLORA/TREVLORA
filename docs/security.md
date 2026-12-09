@@ -54,6 +54,10 @@ What this means in practice:
 
 The contract review records why no code change is made for this ([C-10](reviews/contract-review.md)).
 
+## How long documents are kept
+
+The document service keeps stored terms and deliveries for **730 days after upload**, then deletes them (`RETENTION_DAYS`; `0` keeps them until their author deletes them). A person can delete what they uploaded for an escrow at any time, from the escrow page or with `DELETE /escrows/:id/documents`. Deleting never affects the escrow: the contract holds only fingerprints, and the same text can be uploaded again by anyone who still has it. Keep your own copy of anything you may need after the retention period. Operators should state the period they configure to their users.
+
 ## Reporting
 
 See [SECURITY.md](../SECURITY.md).

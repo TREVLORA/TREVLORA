@@ -55,6 +55,9 @@ A successful read looks like this:
 }
 ```
 
+### `DELETE /escrows/:id/documents`
+Deletes every document the signed-in wallet uploaded for this escrow (its terms and deliveries) and returns `{ ok: true, deleted: n }`. Other people's documents are untouched. It needs no chain read, so it works when the Stellar node is down. The on-chain fingerprints are not affected, so the same text can be uploaded again. Safe to repeat.
+
 ### `POST /auth/logout` and `POST /auth/logout-all`
 Need `Authorization: Bearer <token>`. `logout` ends the session the token belongs to, and `logout-all` ends every session of the account (it returns how many it ended). Both are safe to repeat after the first call, which then answers `401` because the session is gone.
 

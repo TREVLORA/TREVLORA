@@ -30,6 +30,7 @@ The service never holds keys and can't move funds. If it goes down or is wiped, 
 | POST | `/auth/token` `{ transaction }` | the signed challenge. Returns `{ token }` |
 | PUT | `/escrows/:id/terms` `{ content }` | any party |
 | PUT | `/escrows/:id/milestones/:i/delivery` `{ content }` | freelancer |
+| DELETE | `/escrows/:id/documents` | the author. Deletes what you uploaded for this escrow |
 | GET | `/escrows/:id/documents` | any party |
 | GET | `/health` | anyone. Liveness: the process is up |
 | POST | `/auth/logout`, `/auth/logout-all` | a session. End this session, or all of the account's sessions |
@@ -59,6 +60,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `READ_RATE_LIMIT` | `60` | Document reads per wallet per window (`0` = off) |
 | `READ_IP_RATE_LIMIT` | `300` | Document reads per IP per window, across wallets (`0` = off) |
 | `ESCROW_CACHE_MS` | `5000` | How long an escrow read from the chain is reused when showing documents (`0` = off). Uploads always read fresh |
+| `RETENTION_DAYS` | `730` | Stored terms and deliveries are deleted this many days after upload (`0` = keep until the author deletes them). Checked at startup and every 6 hours |
 | `RPC_TIMEOUT_MS` | `8000` | How long to wait for the Stellar RPC node before answering `503` with `Retry-After` (`0` = no limit) |
 | `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy that appends to it, or callers can spoof it. The last entry is the one used |
