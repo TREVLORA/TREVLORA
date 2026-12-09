@@ -703,18 +703,33 @@ function TermsCard({
     typeof window === "undefined" ? null : localStorage.getItem(termsKey(escrow.id)),
   );
 
-  async function upload() {
-    if (!docs || !local) return;
+  const [pasting, setPasting] = useState(false);
+  const [pasted, setPasted] = useState("");
+  const [pasteError, setPasteError] = useState<string | null>(null);
+
+  async function upload(text: string | null = local) {
+    if (!docs || !text) return;
     setUploading(true);
     try {
-      await docs.uploadTerms(escrow.id, local);
+      await docs.uploadTerms(escrow.id, text);
       toast({ kind: "success", message: "Terms saved for the other parties." });
+      setPasting(false);
       onLoad();
     } catch (e) {
       toast({ kind: "error", message: errorText(e) });
     } finally {
       setUploading(false);
     }
+  }
+
+  // Any party can restore the text, because only text matching the on-chain fingerprint is accepted.
+  async function sharePasted() {
+    if ((await sha256(pasted)).toString("hex") !== escrow.termsHash) {
+      setPasteError("That text doesn't match the fingerprint on-chain. It must be exactly the same, including spaces and line breaks.");
+      return;
+    }
+    setPasteError(null);
+    await upload(pasted);
   }
 
   return (
@@ -743,14 +758,35 @@ function TermsCard({
               : "The client hasn't shared the written terms yet. Only their fingerprint is on-chain."}
           </p>
           {role === "client" && local && (
-            <Button variant="secondary" loading={uploading} onClick={upload}>
+            <Button variant="secondary" loading={uploading} onClick={() => upload()}>
               Save terms for the freelancer
             </Button>
           )}
-          {role === "client" && !local && (
-            <p className="text-xs text-slate-500">
-              This browser doesn&apos;t have the original text. Upload it from the browser where you created the escrow.
-            </p>
+          {!(role === "client" && local) && (role === "client" || role === "freelancer" || role === "arbiter") && (
+            <>
+              {!pasting ? (
+                <Button variant="secondary" onClick={() => setPasting(true)}>
+                  I have the original text
+                </Button>
+              ) : (
+                <div className="space-y-2">
+                  <Textarea
+                    value={pasted}
+                    onChange={(e) => setPasted(e.target.value)}
+                    rows={5}
+                    placeholder="Paste the agreement text exactly as written"
+                    aria-invalid={!!pasteError}
+                  />
+                  {pasteError && <p role="alert" className="text-xs text-rose-600">{pasteError}</p>}
+                  <Button variant="secondary" loading={uploading} disabled={!pasted} onClick={sharePasted}>
+                    Check and save for everyone
+                  </Button>
+                </div>
+              )}
+              <p className="text-xs text-slate-500">
+                Only text that matches the on-chain fingerprint is accepted, so pasting it can&apos;t change the terms.
+              </p>
+            </>
           )}
         </>
       )}
