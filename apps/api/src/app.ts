@@ -336,7 +336,10 @@ export function createApp(deps: AppDeps) {
       [contractId, party, limit],
     );
     const state = await db.query<{ ledger: string }>("SELECT ledger::text FROM indexer_state WHERE contract_id = $1", [contractId]);
+    const newest = await db.query<{ id: string | null }>("SELECT max(escrow_id)::text AS id FROM indexed_escrows WHERE contract_id = $1", [contractId]);
     return c.json({
+      // The highest escrow id the indexer knows of, for any party. Escrows made after it may be missing here.
+      newestIndexedId: Number(newest[0]?.id ?? 0),
       // The newest ledger the indexer has read. Anything newer is not in this answer yet.
       indexedLedger: state[0] ? Number(state[0].ledger) : null,
       escrows: rows.map((r) => ({

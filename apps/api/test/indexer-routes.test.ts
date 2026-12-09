@@ -34,6 +34,7 @@ describe("GET /indexer/escrows", () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { indexedLedger: number; escrows: { id: number; status: string; arbiter: string | null }[] };
     expect(body.indexedLedger).toBe(777);
+    expect((body as unknown as { newestIndexedId: number }).newestIndexedId).toBe(3);
     expect(body.escrows.map((e) => e.id)).toEqual([2, 1]);
     expect(body.escrows[0]).toMatchObject({ status: "Funded", arbiter: C });
   });
