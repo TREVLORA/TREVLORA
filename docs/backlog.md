@@ -40,7 +40,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | B-18 (done) | API | Add `/ready` and upstream timeouts | S | A-4 | `/ready` checks the database and RPC. RPC calls time out and return 503 with `Retry-After`. The Render health check uses `/ready`. |
 | B-25 | Web | Separate "not found" from load errors, and show history errors | S | F-1, F-2 | A transient failure shows "Couldn't load, try again" with a retry. A failed history read shows an error, not "No recent events". |
 | B-26 | Web | Refresh the escrow page on focus and on a timer | S | F-3 | The page refetches on focus and every 30 s while visible, and pauses during an action. An e2e test covers a change made by the other party. |
-| B-27 | Web | Offer a copy of the terms at creation and a backup path | S | F-4 | After creating, the client can download the terms. The terms card explains how to recover. |
+| B-27 (done) | Web | Offer a copy of the terms at creation and a backup path | S | F-4 | After creating, the client can download the terms. The terms card explains how to recover. |
 | B-28 (done) | API, SDK, web | Allow any party to upload terms that match the on-chain hash | S | F-4 | `PUT /escrows/:id/terms` accepts the freelancer and arbiter as well, still checks the hash, and a test covers each role. [api-reference.md](api-reference.md) is updated. |
 | B-29 | Web | Clear private local data | S | F-5 | Disconnect clears the document session, a local copy is removed once its upload is confirmed, and Settings has "clear local data". |
 
