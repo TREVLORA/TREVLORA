@@ -418,6 +418,7 @@ function MilestoneRow({
                   setDelivery("");
                   try {
                     await docs?.uploadDelivery(id, m.index, content);
+                    localStorage.removeItem(deliveryKey(id, m.index)); // confirmed by the service
                     onDocsChanged();
                   } catch (err) {
                     toast({ kind: "error", message: `Submitted, but the delivery text wasn't saved for the client (${errorText(err)}). Retry from the milestone.` });
@@ -713,6 +714,7 @@ function TermsCard({
     setUploading(true);
     try {
       await docs.uploadTerms(escrow.id, text);
+      localStorage.removeItem(termsKey(escrow.id)); // confirmed by the service, so the local copy is not needed
       toast({ kind: "success", message: "Terms saved for the other parties." });
       setPasting(false);
       onLoad();
@@ -760,9 +762,9 @@ function TermsCard({
         </Button>
       )}
       <p className="text-xs text-slate-500">
-        Only the fingerprint of these terms is on-chain. The text is kept by the document service, and a copy in this browser. If it is ever
-        lost, anyone who kept a copy can restore it with &ldquo;I have the original text&rdquo;, and it is accepted only if it matches the
-        fingerprint. Keep a download somewhere safe.
+        Only the fingerprint of these terms is on-chain. The text is kept by the document service. This browser keeps a copy only until the
+        service has confirmed it. If the service ever loses it, anyone who kept a copy can restore it with &ldquo;I have the original
+        text&rdquo;, and it is accepted only if it matches the fingerprint. Keep a download somewhere safe.
       </p>
       {state === "idle" && documents && !documents.terms && (
         <>
@@ -859,6 +861,7 @@ function Deliveries({
     setUploading(true);
     try {
       await docs.uploadDelivery(escrow.id, m.index, local);
+      localStorage.removeItem(deliveryKey(escrow.id, m.index)); // confirmed by the service
       toast({ kind: "success", message: "Delivery saved for the client." });
       onUploaded();
     } catch (e) {

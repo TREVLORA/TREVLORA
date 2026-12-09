@@ -86,6 +86,8 @@ function NewEscrowForm({ address }: { address: string }) {
     localStorage.setItem(termsKey(id), terms);
     try {
       await docs?.uploadTerms(id, terms);
+      // The service now holds it (it only accepts text matching the fingerprint), so don't keep a second copy here.
+      if (docs) localStorage.removeItem(termsKey(id));
     } catch (e) {
       toast({ kind: "error", message: `Escrow created, but the terms weren't saved for the freelancer (${errorText(e)}). You can retry on the escrow page.` });
     }
