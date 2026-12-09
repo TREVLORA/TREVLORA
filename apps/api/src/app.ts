@@ -116,7 +116,7 @@ export function createApp(deps: AppDeps) {
         { method: "GET", path: "/ready", auth: false },
         { method: "GET", path: "/auth/challenge?account=G...", auth: false },
         { method: "POST", path: "/auth/token", auth: false },
-        { method: "PUT", path: "/escrows/:id/terms", auth: "client" },
+        { method: "PUT", path: "/escrows/:id/terms", auth: "any party" },
         { method: "PUT", path: "/escrows/:id/milestones/:i/delivery", auth: "freelancer" },
         { method: "GET", path: "/escrows/:id/documents", auth: "any party" },
       ],
@@ -175,11 +175,11 @@ export function createApp(deps: AppDeps) {
 
   const hex = async (content: string) => (await sha256(content)).toString("hex");
 
-  // Store the agreement text. Only the client, and only if it matches the on-chain hash.
+  // Store the agreement text. Any party may, because the text must hash to the on-chain value, so
+  // whoever holds the original can restore it (the client's browser may be the only copy otherwise).
   app.put("/escrows/:id/terms", guard, byWallet, async (c) => {
     const ctx = await load(c, true);
     if (ctx instanceof Response) return ctx;
-    if (ctx.role !== "client") return c.json({ error: "Only the client can upload the terms" }, 403);
     const content = await readContent(c, MAX_TERMS_BYTES);
     if (content instanceof Response) return content;
     const hash = await hex(content);

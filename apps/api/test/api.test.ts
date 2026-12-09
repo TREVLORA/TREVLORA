@@ -138,10 +138,26 @@ describe("terms", () => {
     expect(docs.terms).toBeNull();
   });
 
-  it("only the client may upload terms", async () => {
+  it("lets the freelancer and the arbiter upload the terms too, and everyone can then read them", async () => {
     for (const kp of [freelancer, arbiter]) {
-      expect((await call("/escrows/1/terms", await login(kp), "PUT", { content: TERMS })).status).toBe(403);
+      await db.query("DELETE FROM documents", []);
+      expect((await call("/escrows/1/terms", await login(kp), "PUT", { content: TERMS })).status).toBe(200);
+      const docs = (await (await call("/escrows/1/documents", await login(client))).json()) as { terms: { content: string } | null };
+      expect(docs.terms?.content).toBe(TERMS);
     }
+  });
+
+  it("still checks the hash for every role", async () => {
+    for (const kp of [client, freelancer, arbiter]) {
+      expect((await call("/escrows/1/terms", await login(kp), "PUT", { content: TERMS + " (edited)" })).status).toBe(422);
+    }
+    const docs = (await (await call("/escrows/1/documents", await login(client))).json()) as { terms: unknown };
+    expect(docs.terms).toBeNull();
+  });
+
+  it("still refuses someone who is not a party", async () => {
+    const outsider = Keypair.random();
+    expect((await call("/escrows/1/terms", await login(outsider), "PUT", { content: TERMS })).status).toBe(403);
   });
 
   it("is idempotent", async () => {
@@ -263,8 +279,8 @@ describe("rate limiting", () => {
     expect((await put(clientToken)).status).toBe(200);
     expect((await put(clientToken)).status).toBe(200);
     expect((await put(clientToken)).status).toBe(429);
-    // The freelancer is a different wallet, so it is not throttled (and gets a normal 403).
-    expect((await put(freelancerToken)).status).toBe(403);
+    // The freelancer is a different wallet, so it is not throttled.
+    expect((await put(freelancerToken)).status).toBe(200);
   });
 });
 
@@ -462,12 +478,11 @@ describe("malformed upload bodies", () => {
 });
 
 describe("the arbiter", () => {
-  it("can read documents but cannot upload any", async () => {
+  it("can read documents and the terms, but cannot upload a delivery", async () => {
     await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
     const a = await login(arbiter);
     const docs = (await (await call("/escrows/1/documents", a)).json()) as { terms: { content: string } };
     expect(docs.terms.content).toBe(TERMS);
-    expect((await call("/escrows/1/terms", a, "PUT", { content: TERMS })).status).toBe(403);
     expect((await call("/escrows/1/milestones/0/delivery", a, "PUT", { content: DELIVERY })).status).toBe(403);
   });
 });
