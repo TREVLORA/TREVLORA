@@ -239,7 +239,7 @@ export function SilentClientSection() {
       threshold={0.2}
     >
       <div className="flex items-start gap-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-emerald-600 text-white shadow-sm">
+        <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-(--btn-primary) text-(--btn-primary-text) shadow-sm">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <circle cx="12" cy="13" r="8" />
             <path d="M12 9v4l2.5 2M9 3h6" />
@@ -263,7 +263,7 @@ export function SilentClientSection() {
             <Reveal
               as="li"
               key={title}
-              className={`relative rounded-2xl border p-5 ${last ? "border-emerald-600 bg-emerald-600 text-white shadow-md" : "border-slate-200 bg-white shadow-sm"}`}
+              className={`relative rounded-2xl border p-5 ${last ? "border-(--btn-primary) bg-(--btn-primary) text-(--btn-primary-text) shadow-md" : "border-slate-200 bg-white shadow-sm"}`}
               delay={300 + i * 200}
               threshold={0.2}
             >
@@ -273,7 +273,7 @@ export function SilentClientSection() {
                 {i + 1}
               </span>
               <p className="mt-3 text-base font-semibold">{title}</p>
-              <p className={`mt-1 text-sm leading-relaxed ${last ? "text-emerald-50" : "text-slate-600"}`}>{body}</p>
+              <p className={`mt-1 text-sm leading-relaxed ${last ? "text-(--btn-primary-text)" : "text-slate-600"}`}>{body}</p>
               {!last && (
                 <svg
                   aria-hidden="true"
@@ -327,7 +327,7 @@ export function FaqSection() {
                 {q}
                 <span
                   aria-hidden="true"
-                  className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition-colors group-open:bg-emerald-600 group-open:text-white"
+                  className="grid size-7 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-500 transition-colors group-open:bg-(--btn-primary) group-open:text-(--btn-primary-text)"
                 >
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
                     <path d="M5 12h14" />
