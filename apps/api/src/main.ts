@@ -1,14 +1,16 @@
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.js";
-import { sdkChainReader } from "./chain.js";
+import { sdkChainReader, verifyContract } from "./chain.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 
 const cfg = loadConfig();
 const db = await openDb(cfg.databaseUrl, cfg.pool);
+const chain = sdkChainReader(cfg.contractId, cfg.network, { timeoutMs: cfg.rpcTimeoutMs });
+await verifyContract(chain, cfg.contractId, cfg.network.name);
 const app = createApp({
   db,
-  chain: sdkChainReader(cfg.contractId, undefined, { timeoutMs: cfg.rpcTimeoutMs }),
+  chain,
   auth: cfg.auth,
   contractId: cfg.contractId,
   allowedOrigins: cfg.allowedOrigins,
@@ -21,7 +23,7 @@ const app = createApp({
 });
 
 const server = serve({ fetch: app.fetch, port: cfg.port }, (info) => {
-  console.log(`Trevlora API on http://localhost:${info.port} (contract ${cfg.contractId})`);
+  console.log(`Trevlora API on http://localhost:${info.port} · ${cfg.network.name} · contract ${cfg.contractId}`);
   if (!cfg.databaseUrl) console.log("No DATABASE_URL: using in-memory PGlite. Data is lost on restart.");
   if (cfg.ephemeralSecrets) console.log("No TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
 });

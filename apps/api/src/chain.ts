@@ -6,6 +6,8 @@ export interface ChainReader {
   getEscrow(id: bigint): Promise<EscrowView | null>;
   /** Resolves if the RPC node answers, rejects if not. Used by the readiness check. */
   ping?(): Promise<void>;
+  /** Reads something from the contract, so a wrong address or network shows up. Used at startup. */
+  checkContract?(): Promise<void>;
 }
 
 /** The Stellar RPC node did not answer in time. The API reports it as 503 with `Retry-After`. */
@@ -41,10 +43,44 @@ export function sdkChainReader(
         throw e;
       }
     },
+    async checkContract() {
+      await withTimeout(t.escrowCount(), timeoutMs, "The Stellar RPC node");
+    },
     async ping() {
       await withTimeout(t.rpc.getHealth(), timeoutMs, "The Stellar RPC node");
     },
   };
+}
+
+/** The configured contract can't be read on the configured network. */
+export class ContractMismatchError extends Error {
+  constructor(contractId: string, network: string, cause: unknown) {
+    super(`The contract ${contractId} can't be read on ${network}. Check NETWORK and TREVLORA_CONTRACT_ID match.`, { cause });
+    this.name = "ContractMismatchError";
+  }
+}
+
+/**
+ * Refuse to start against a contract that isn't there. A simulation failure means the node
+ * answered and the contract (or its method) doesn't exist on this network. If the node itself
+ * can't be reached we can't tell, so start anyway and let `/ready` report it.
+ */
+export async function verifyContract(
+  chain: ChainReader,
+  contractId: string,
+  network: string,
+  warn: (message: string) => void = (m) => console.warn(m),
+): Promise<void> {
+  if (!chain.checkContract) return;
+  try {
+    await chain.checkContract();
+  } catch (e) {
+    if (e instanceof ChainUnavailableError || !/simulation failed/i.test((e as Error)?.message ?? "")) {
+      warn(`Couldn't confirm the contract on ${network} (${(e as Error)?.message ?? e}). Starting anyway; /ready will report the node.`);
+      return;
+    }
+    throw new ContractMismatchError(contractId, network, e);
+  }
 }
 
 /** Reads escrows through a short-lived cache. */

@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
-import { TESTNET } from "@trevlora/sdk";
+import { resolveNetwork } from "@trevlora/sdk";
 import type { AuthConfig } from "./auth.js";
 import { DEFAULT_POOL, type PoolSettings } from "./db.js";
 
@@ -30,6 +30,13 @@ export function loadConfig(env = process.env) {
   if (production && env.TOKEN_SECRET!.length < MIN_PRODUCTION_SECRET) {
     throw new Error(`TOKEN_SECRET must be at least ${MIN_PRODUCTION_SECRET} characters in production. Try: openssl rand -hex 32`);
   }
+  // NETWORK picks the passphrase (sign-in challenges are bound to it) and the default RPC.
+  const network = resolveNetwork(env.NETWORK, env.RPC_URL || undefined);
+  // The built-in contract address is the Testnet deployment. Using it on another network would
+  // point every read at an address that doesn't exist there.
+  if (network.name !== "testnet" && !env.TREVLORA_CONTRACT_ID) {
+    throw new Error(`On ${network.name} set TREVLORA_CONTRACT_ID: the built-in contract is the Testnet deployment`);
+  }
   const tokenSecret = env.TOKEN_SECRET ?? randomBytes(32).toString("hex");
   // The sign-in key only signs challenges and holds no funds, so derive it from TOKEN_SECRET
   // unless one is given explicitly. That keeps it stable across restarts with a single secret.
@@ -40,7 +47,7 @@ export function loadConfig(env = process.env) {
       : Keypair.random();
   const auth: AuthConfig = {
     serverKeypair,
-    networkPassphrase: TESTNET.networkPassphrase,
+    networkPassphrase: network.networkPassphrase,
     // RENDER_EXTERNAL_HOSTNAME is set automatically on Render.
     homeDomain: env.HOME_DOMAIN ?? env.RENDER_EXTERNAL_HOSTNAME ?? "localhost",
     tokenSecret,
@@ -51,6 +58,7 @@ export function loadConfig(env = process.env) {
     windowMs: whole(env, windowVar, 60) * 1000,
   });
   return {
+    network,
     authLimit: limit("AUTH_RATE_LIMIT", 30, "RATE_LIMIT_WINDOW"),
     uploadLimit: limit("UPLOAD_RATE_LIMIT", 20, "RATE_LIMIT_WINDOW"),
     readLimit: limit("READ_RATE_LIMIT", 60, "RATE_LIMIT_WINDOW"),

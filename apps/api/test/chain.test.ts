@@ -126,3 +126,25 @@ describe("sdkChainReader timeouts", () => {
     await expect(sdkChainReader("C1", undefined, { timeoutMs: 10 }).getEscrow(1n)).rejects.toBeInstanceOf(ChainUnavailableError);
   });
 });
+
+import { ContractMismatchError, verifyContract } from "../src/chain.js";
+
+describe("verifyContract", () => {
+  const withCheck = (checkContract: () => Promise<void>) => ({ getEscrow: async () => null, checkContract });
+  it("passes when the contract can be read", async () => {
+    await expect(verifyContract(withCheck(async () => {}), "C1", "testnet")).resolves.toBeUndefined();
+  });
+  it("refuses a contract the node says does not exist", async () => {
+    const chain = withCheck(async () => { throw new Error('Transaction simulation failed: "HostError: Error(Storage, MissingValue)"'); });
+    await expect(verifyContract(chain, "C1", "mainnet")).rejects.toBeInstanceOf(ContractMismatchError);
+  });
+  it("starts anyway, with a warning, when the node can't be reached", async () => {
+    const warn = vi.fn();
+    await verifyContract(withCheck(async () => { throw new Error("fetch failed"); }), "C1", "testnet", warn);
+    await verifyContract(withCheck(async () => { throw new ChainUnavailableError("node", 1); }), "C1", "testnet", warn);
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+  it("does nothing for a reader that can't check", async () => {
+    await expect(verifyContract({ getEscrow: async () => null }, "C1", "testnet")).resolves.toBeUndefined();
+  });
+});

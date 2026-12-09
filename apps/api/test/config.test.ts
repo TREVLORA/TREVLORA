@@ -128,3 +128,25 @@ describe("read limits and the escrow cache", () => {
     expect(() => loadConfig({ READ_RATE_LIMIT: "x" })).toThrow(/READ_RATE_LIMIT/);
   });
 });
+
+describe("network", () => {
+  it("defaults to testnet", () => {
+    const c = loadConfig({});
+    expect(c.network.name).toBe("testnet");
+    expect(c.auth.networkPassphrase).toBe("Test SDF Network ; September 2015");
+  });
+  it("selects mainnet, and then needs an explicit contract", () => {
+    expect(() => loadConfig({ NETWORK: "mainnet" })).toThrow(/TREVLORA_CONTRACT_ID/);
+    const c = loadConfig({ NETWORK: "mainnet", TREVLORA_CONTRACT_ID: "CMAIN" });
+    expect(c.network.name).toBe("mainnet");
+    expect(c.auth.networkPassphrase).toBe("Public Global Stellar Network ; September 2015");
+    expect(c.contractId).toBe("CMAIN");
+  });
+  it("refuses an unknown network and a bad RPC address", () => {
+    expect(() => loadConfig({ NETWORK: "mainet" })).toThrow(/Unknown network/);
+    expect(() => loadConfig({ RPC_URL: "rpc.example.com" })).toThrow(/http/);
+  });
+  it("takes another RPC address", () => {
+    expect(loadConfig({ RPC_URL: "https://rpc.example.com" }).network.rpcUrl).toBe("https://rpc.example.com");
+  });
+});
