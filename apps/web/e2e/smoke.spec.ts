@@ -160,7 +160,7 @@ test.describe("on a phone", () => {
     expect(tops.tiles[0]).toBe(tops.tiles[1]); // two tiles per row, not four stacked rows
     expect(tops.tiles[2]).toBeGreaterThan(tops.tiles[0]);
     expect(new Set(tops.tabs).size).toBe(1); // every tab on the same line, none wrapped
-    expect(tops.tabs).toHaveLength(5);
+    expect(tops.tabs).toHaveLength(6);
     expect(tops.page).toBeLessThanOrEqual(tops.screen);
     await context.close();
   });
