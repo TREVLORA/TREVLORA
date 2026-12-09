@@ -56,6 +56,45 @@ CREATE TABLE IF NOT EXISTS sessions (
 );
 CREATE INDEX IF NOT EXISTS sessions_account_idx ON sessions (account);`,
   },
+  {
+    id: 3,
+    name: "event indexer",
+    sql: `
+-- Where the indexer stopped reading the contract's events, per contract.
+CREATE TABLE IF NOT EXISTS indexer_state (
+  contract_id TEXT        PRIMARY KEY,
+  cursor      TEXT        NOT NULL,
+  ledger      BIGINT      NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Every escrow event, kept after the RPC node forgets it. event_id is the RPC's own id, so re-reading is harmless.
+CREATE TABLE IF NOT EXISTS indexed_events (
+  contract_id TEXT        NOT NULL,
+  event_id    TEXT        NOT NULL,
+  escrow_id   BIGINT      NOT NULL,
+  type        TEXT        NOT NULL,
+  ledger      BIGINT      NOT NULL,
+  at          TIMESTAMPTZ NOT NULL,
+  tx_hash     TEXT        NOT NULL,
+  data        JSONB       NOT NULL,
+  PRIMARY KEY (contract_id, event_id)
+);
+CREATE INDEX IF NOT EXISTS indexed_events_escrow_idx ON indexed_events (contract_id, escrow_id, ledger, event_id);
+-- The latest known parties and status of each escrow, read from the chain whenever an event touches it.
+CREATE TABLE IF NOT EXISTS indexed_escrows (
+  contract_id TEXT        NOT NULL,
+  escrow_id   BIGINT      NOT NULL,
+  client      TEXT        NOT NULL,
+  freelancer  TEXT        NOT NULL,
+  arbiter     TEXT,
+  status      TEXT        NOT NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (contract_id, escrow_id)
+);
+CREATE INDEX IF NOT EXISTS indexed_escrows_client_idx ON indexed_escrows (contract_id, client);
+CREATE INDEX IF NOT EXISTS indexed_escrows_freelancer_idx ON indexed_escrows (contract_id, freelancer);
+CREATE INDEX IF NOT EXISTS indexed_escrows_arbiter_idx ON indexed_escrows (contract_id, arbiter);`,
+  },
 ];
 
 export interface MigrationStatus {

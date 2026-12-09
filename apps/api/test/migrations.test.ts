@@ -26,7 +26,7 @@ describe("migrate", () => {
   it("builds the whole schema on an empty database, and records each step", async () => {
     const db = fresh();
     expect(await migrate(db)).toEqual(MIGRATIONS.map((m) => m.id));
-    expect(await tables(db)).toEqual(["documents", "schema_migrations", "sessions", "used_challenges"]);
+    expect(await tables(db)).toEqual(["documents", "indexed_escrows", "indexed_events", "indexer_state", "schema_migrations", "sessions", "used_challenges"]);
     expect((await migrationStatus(db)).pending).toEqual([]);
   });
 
@@ -56,8 +56,8 @@ describe("migrate", () => {
   it("upgrades from a partly migrated database by running only what is missing", async () => {
     const db = fresh();
     await migrate(db, [MIGRATIONS[0]]);
-    expect((await migrationStatus(db)).pending.map((m) => m.id)).toEqual([2]);
-    expect(await migrate(db)).toEqual([2]);
+    expect((await migrationStatus(db)).pending.map((m) => m.id)).toEqual([2, 3]);
+    expect(await migrate(db)).toEqual([2, 3]);
   });
 
   it("applies a migration all or nothing", async () => {
