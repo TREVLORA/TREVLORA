@@ -32,7 +32,27 @@
 - **Basic rate limiting.** The document service limits sign-in per IP and uploads per wallet, in memory and per process. It is abuse protection, not a guarantee. Add a gateway for shared or stricter limits (see [deployment](deployment.md)).
 - **Self-review findings.** A review of the contract found issues to settle before mainnet, such as approval not being bound to a specific submission. See [self-review](self-review.md).
 - **Wallet-kit dependencies.** `pnpm audit --prod` (December 2026) reports advisories in packages that only the web app's wallet kit (`@creit.tech/stellar-wallets-kit`) pulls in: `zod`, `uuid`, `stream-json` and `elliptic`. None are used by the API or the contract, and the fixes depend on upstream releases. Re-run the audit before any mainnet launch.
+- **Token issuer controls.** An issuer can freeze or, if enabled, claw back escrowed tokens. See [What a token issuer can do](#what-a-token-issuer-can-do-to-escrowed-funds).
 - **Storage TTL.** Escrows untouched for about 120 days need their TTL extended or restored.
+
+## What a token issuer can do to escrowed funds
+
+The escrow contract holds real tokens, and the **issuer of a token has powers the contract cannot override**. This applies to every token on the allowlist, and most of all to an issued asset such as USDC. Native XLM has no issuer.
+
+| Issuer power | What happens to an escrow | What the contract does |
+|---|---|---|
+| **Freeze** the contract's balance, or deauthorize a recipient (revoke authorization on a trustline) | Every payout that touches that balance or recipient fails, so the milestone cannot be released or refunded until the issuer lifts it. The transaction reverts as a whole: no state changes, nothing is paid twice, and nothing is lost. | Nothing. The `transfer` fails and the call returns the error. |
+| **Claw back** from the contract's balance (only if the issuer enabled clawback) | The real balance falls below what the escrow's records say is left. Payouts that the remaining balance can still cover succeed, and later ones fail. Whoever is paid first is paid, so the loss lands on whoever is last. | Nothing. The contract's accounting follows what was funded and paid, not the live balance. |
+| **Claw back from or freeze a person's account** | The party loses money they already received, or cannot receive more. The escrow itself is not affected. | Not applicable. |
+
+What this means in practice:
+
+- **Trust the issuer, not only Trevlora.** Funds locked in an escrow are only as safe as the token's issuer. The contract's rules protect against the other party and the admin. They do not protect against the issuer.
+- **Check the issuer before mainnet.** Whether an asset can be frozen or clawed back is set by flags on the issuer's account (authorization revocable, clawback enabled). Read them on the network you use and record them. Do not assume them from the issuer's name.
+- **The allowlist is the only control.** The admin decides which tokens new escrows may use. Keep it short, list only issuers you have checked, and write down why each is there.
+- **A recipient who cannot receive blocks a payout.** A freelancer whose account lacks a trustline or is not authorized cannot be paid. The web app warns about this before funding and before approval (see [the backlog](backlog.md), B-32), but only the issuer can fix an authorization.
+
+The contract review records why no code change is made for this ([C-10](reviews/contract-review.md)).
 
 ## Reporting
 
