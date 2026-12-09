@@ -59,7 +59,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | B-22 | API | Versioned schema migrations | M | A-7 | A migrations table and tool replace boot-time `CREATE IF NOT EXISTS`, with a test that upgrades an old schema. |
 | B-23 (done) | API, web | `Cache-Control: no-store` and NUL handling | S | A-9, A-10 | Authenticated routes send `no-store`. Content with a NUL character returns 422 and the form rejects it. |
 | B-24 | API | Structured logs, request ids and metrics | M | A-12 | JSON logs with a request id, counters for status codes, latency and rate-limit hits, and a documented alert list. Feeds Stage 4 monitoring. |
-| B-30 | Web | Replace `window.confirm` with an in-app dialog, and itemise the withdraw refund | M | F-7, F-9 | One accessible dialog component states the amount and recipient, works when native dialogs are suppressed, and the withdraw dialog lists refunded and forfeited milestones. |
+| B-30 (done) | Web | Replace `window.confirm` with an in-app dialog, and itemise the withdraw refund | M | F-7, F-9 | One accessible dialog component states the amount and recipient, works when native dialogs are suppressed, and the withdraw dialog lists refunded and forfeited milestones. |
 | B-31 (done) | Web | Harden the wallet lifecycle | S | F-8 | A corrupted saved value is discarded, and an account or network change updates the page or asks to reconnect. Not yet tried with a real wallet. |
 | B-35 (done) | Contract, docs | Document what a token issuer can do to escrowed funds | S | audit question 2 | [security.md](security.md) covers freeze and clawback on USDC, and the contract review records whether any code change is warranted. |
 
