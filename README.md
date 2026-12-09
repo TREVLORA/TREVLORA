@@ -57,7 +57,7 @@ It is built as reusable infrastructure rather than another marketplace: the cont
 |---|---|
 | 🔒 **Non-custodial escrow** | Funds sit in the contract, not with a company. The contract admin can only edit the token allowlist and has no path to funds. |
 | 🎯 **Milestone payments** | Up to 20 milestones per escrow, each with its own amount and optional deadline. Approving one pays it instantly. |
-| ⚖️ **Disputes that can't be abused** | A dispute freezes a milestone. Each side can only settle *against themselves* by conceding, unless both agreed on an arbiter up front, who can split the amount. |
+| ⚖️ **Disputes that can't be abused** | A dispute freezes a milestone. Each side can only settle *against themselves* by conceding, unless the client named an arbiter when creating the escrow, who can then split the amount. The freelancer doesn't sign at creation, so they should check the arbiter before starting. |
 | ⏱️ **No surprise refunds** | Deadlines never trigger payouts on their own. A client can reclaim a milestone only if its deadline passed **and** nothing was ever delivered. |
 | 🕐 **Protection from silent clients** | A client can set a review period. If they neither respond nor dispute within it, the freelancer can claim payment. |
 | 🔍 **Verifiable on-chain** | Every step is a public Stellar transaction. Anyone can look up an escrow with no wallet. |
