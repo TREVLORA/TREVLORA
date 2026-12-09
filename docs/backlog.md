@@ -68,7 +68,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | ID | Area | Title | Effort | From | Done when |
 |---|---|---|---|---|---|
 | B-13 | Indexer | Event indexer with a per-party query | L | S-2, F-10 | A service that reads events into a table and answers "escrows for this account", used by the dashboard in place of `listEscrows`. Also serves history beyond the RPC's 7 days. |
-| B-14 | SDK | Small developer-experience fixes | S | S-5, S-6, S-8 | `id` is also exposed as a string (or documented), hash input is explicit, and every write checks for a connected account first. |
+| B-14 (done) | SDK | Small developer-experience fixes | S | S-5, S-6, S-8 | `id` is also exposed as a string (or documented), hash input is explicit, and every write checks for a connected account first. |
 | B-33 | Web | Automated accessibility checks | S | F-14 | An axe check runs in the Playwright smoke tests on the main pages and fails on serious violations. |
 
 ## Suggested first issue batch
