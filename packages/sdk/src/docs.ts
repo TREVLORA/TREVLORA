@@ -124,6 +124,16 @@ export class TrevloraDocs {
   }
 
   /**
+   * Delete everything this wallet uploaded for the escrow (its terms and deliveries). Other
+   * people's documents are untouched. The on-chain fingerprints are unaffected, so the same text
+   * can be uploaded again. Resolves to how many documents were removed.
+   */
+  async deleteMyDocuments(escrowId: bigint | number): Promise<number> {
+    const res = await this.authed(`/escrows/${escrowId}/documents`, { method: "DELETE" });
+    return ((await res.json()) as { deleted: number }).deleted;
+  }
+
+  /**
    * Parties only. With `interactive: false` it never opens the wallet: if there is
    * no valid session it throws a `TrevloraApiError` with status 401 instead.
    */

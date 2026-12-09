@@ -158,3 +158,18 @@ describe("TrevloraDocs sign-out", () => {
     expect(docs.signedIn).toBe(false);
   });
 });
+
+describe("TrevloraDocs deleteMyDocuments", () => {
+  it("sends DELETE with the session and returns the count", async () => {
+    const seen: { url: string; method?: string }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      seen.push({ url, method: init?.method });
+      return new Response(JSON.stringify({ ok: true, deleted: 3 }), { status: 200 });
+    }));
+    const store = new Map([[`trevlora:session:https://api.test:${user.publicKey()}`, "tok"]]);
+    const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: () => {}, removeItem: () => {} };
+    const docs = new TrevloraDocs({ apiUrl: "https://api.test", publicKey: user.publicKey(), signTransaction: vi.fn(), storage });
+    expect(await docs.deleteMyDocuments(7)).toBe(3);
+    expect(seen).toEqual([{ url: "https://api.test/escrows/7/documents", method: "DELETE" }]);
+  });
+});
