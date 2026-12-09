@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Trevlora, TrevloraDocs } from "@trevlora/sdk";
 import { clearSessions } from "./local-data";
 import { networkProblem, parseSavedWallet } from "./wallet-state";
@@ -49,6 +49,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [networkWarning, setNetworkWarning] = useState<string | null>(null);
+  const docsRef = useRef<TrevloraDocs | null>(null);
 
   /** Follow the wallet: a switched account or network must change the page, not just the next signature. */
   const follow = useCallback(async (kit: Kit) => {
@@ -98,6 +99,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   const disconnect = useCallback(async () => {
     if (kitPromise) await (await kitPromise).disconnect().catch(() => {});
     localStorage.removeItem(STORAGE_KEY);
+    // End the session on the service too, so a copy of the token stops working.
+    docsRef.current?.signOut();
     // A document-service sign-in is private to the person who made it. Don't leave it for the next one.
     clearSessions(sessionStorage);
     unsubscribe?.();
@@ -151,6 +154,8 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
         : null,
     [address],
   );
+
+  docsRef.current = docs;
 
   const value = useMemo(
     () => ({ address, connecting, connect, disconnect, networkWarning, trevlora, docs }),
