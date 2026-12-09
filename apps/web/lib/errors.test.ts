@@ -93,3 +93,14 @@ describe("isStaleState", () => {
     expect(isStaleState(undefined)).toBe(false);
   });
 });
+
+describe("archived escrows", () => {
+  it("recognises EscrowArchived, and treats it as stale so the page reloads into the restore prompt", async () => {
+    const { TrevloraError } = await import("@trevlora/sdk");
+    const { isArchived, isStaleState } = await import("./errors");
+    const e = new TrevloraError("EscrowArchived");
+    expect(isArchived(e)).toBe(true);
+    expect(isStaleState(e)).toBe(true);
+    expect(isArchived(new Error("EscrowArchived"))).toBe(false);
+  });
+});

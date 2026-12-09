@@ -77,8 +77,13 @@ export async function explainError(e: unknown, rpcUrl: string, fetcher: typeof f
 }
 
 /** Failures that mean the page was showing old state, so it should refresh itself. */
-const STALE_CODES = new Set(["SubmissionMismatch", "InvalidMilestoneState", "InvalidEscrowState"]);
+const STALE_CODES = new Set(["SubmissionMismatch", "InvalidMilestoneState", "InvalidEscrowState", "EscrowArchived"]);
 
 export function isStaleState(e: unknown): boolean {
   return e instanceof TrevloraError && STALE_CODES.has(e.code);
+}
+
+/** The network archived this escrow's data. It has to be restored (one signature) before anything can read or change it. */
+export function isArchived(e: unknown): boolean {
+  return e instanceof TrevloraError && e.code === "EscrowArchived";
 }

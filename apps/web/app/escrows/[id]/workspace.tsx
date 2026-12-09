@@ -8,6 +8,7 @@ import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
 import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
+import { isArchived } from "@/lib/errors";
 import { useAction } from "@/lib/use-action";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { downloadText, termsFilename } from "@/lib/terms-file";
@@ -22,13 +23,15 @@ import { errorText, useToast } from "@/components/toast";
 export function EscrowWorkspace() {
   const { id } = useParams<{ id: string }>();
   const { address, trevlora, docs: docsClient } = useWallet();
+  const toast = useToast();
   const [escrow, setEscrow] = useState<EscrowView | null>(null);
   const [documents, setDocuments] = useState<EscrowDocuments | null>(null);
   const [docsState, setDocsState] = useState<DocsState>("idle");
   const [docsError, setDocsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EscrowEvent[] | null>(null);
   // "missing" means the chain answered that there is no such escrow; "failed" means we couldn't ask.
-  const [error, setError] = useState<{ kind: "missing" | "failed"; text: string } | null>(null);
+  const [error, setError] = useState<{ kind: "missing" | "failed" | "archived"; text: string } | null>(null);
+  const [restoring, setRestoring] = useState(false);
   const [eventsFailed, setEventsFailed] = useState(false);
 
   const validId = /^\d+$/.test(id) && BigInt(id) > 0n;
@@ -61,7 +64,7 @@ export function EscrowWorkspace() {
       .catch((e) => {
         if (cancelled) return;
         const missing = e instanceof TrevloraError && e.code === "EscrowNotFound";
-        setError({ kind: missing ? "missing" : "failed", text: errorText(e) });
+        setError({ kind: missing ? "missing" : isArchived(e) ? "archived" : "failed", text: errorText(e) });
       });
     return () => {
       cancelled = true;
@@ -117,6 +120,39 @@ export function EscrowWorkspace() {
     escrow ? tokenSymbol(escrow.token) : "",
   );
 
+  if (validId && error?.kind === "archived") {
+    return (
+      <Card className="mx-auto max-w-lg space-y-3 py-10 text-center">
+        <h1 className="text-lg font-semibold">Escrow #{id} needs to be restored</h1>
+        <p className="text-sm text-slate-600">
+          The network archives data that nobody has paid to keep alive. This escrow, and any money in it, is safe. It just has to be
+          brought back before it can be read or changed. Restoring asks for one signature and costs a small network fee, and it changes
+          nothing about the escrow.
+        </p>
+        {address ? (
+          <Button
+            loading={restoring}
+            onClick={async () => {
+              setRestoring(true);
+              try {
+                await trevlora.restoreEscrow(BigInt(id));
+                toast({ kind: "success", message: "Escrow restored." });
+                reload();
+              } catch (e) {
+                toast({ kind: "error", message: errorText(e) });
+              } finally {
+                setRestoring(false);
+              }
+            }}
+          >
+            Restore escrow
+          </Button>
+        ) : (
+          <p className="text-sm text-slate-500">Connect your wallet to restore it.</p>
+        )}
+      </Card>
+    );
+  }
   if (validId && error?.kind === "failed" && !escrow) {
     return (
       <Card className="mx-auto max-w-lg py-10 text-center">
