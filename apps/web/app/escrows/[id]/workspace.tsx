@@ -791,6 +791,27 @@ function TermsCard({
     typeof window === "undefined" ? null : localStorage.getItem(termsKey(escrow.id)),
   );
 
+  const confirm = useConfirm();
+  async function deleteMine() {
+    if (!docs) return;
+    const ok = await confirm({
+      title: "Delete what you uploaded?",
+      message:
+        "This removes the terms and delivery text you saved on the document service for this escrow. The on-chain fingerprints stay, and you can upload the same text again if you still have it. Other people's documents are not touched.",
+      confirmLabel: "Delete my uploads",
+      cancelLabel: "Keep them",
+      tone: "danger",
+    });
+    if (!ok) return;
+    try {
+      const n = await docs.deleteMyDocuments(escrow.id);
+      toast({ kind: "success", message: n === 0 ? "You hadn't uploaded anything here." : `Deleted ${n} ${n === 1 ? "document" : "documents"} from the service.` });
+      onLoad();
+    } catch (e) {
+      toast({ kind: "error", message: errorText(e) });
+    }
+  }
+
   const [pasting, setPasting] = useState(false);
   const [pasted, setPasted] = useState("");
   const [pasteError, setPasteError] = useState<string | null>(null);
@@ -846,6 +867,11 @@ function TermsCard({
         <Button variant="secondary" onClick={() => downloadText(termsFilename(escrow.id, escrow.termsHash), saveable)}>
           Download a copy of the terms
         </Button>
+      )}
+      {state === "idle" && (
+        <button type="button" onClick={deleteMine} className="text-xs text-slate-500 underline hover:text-slate-800">
+          Delete what I uploaded to the service
+        </button>
       )}
       <p className="text-xs text-slate-500">
         Only the fingerprint of these terms is on-chain. The text is kept by the document service. This browser keeps a copy only until the
