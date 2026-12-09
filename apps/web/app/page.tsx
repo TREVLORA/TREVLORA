@@ -49,7 +49,7 @@ function Landing() {
       <section className="grid gap-10 sm:grid-cols-3 sm:gap-12">
         {[
           ["Non-custodial", "Funds can only ever go to the client or the freelancer. The contract admin can't move them."],
-          ["Fair disputes", "Disputes freeze a milestone. Each side can only settle against themselves, unless you agree on an arbiter."],
+          ["Fair disputes", "Disputes freeze a milestone. Each side can only settle against themselves, unless the client names an arbiter, so check who it is before you start."],
           ["No surprise refunds", "Deadlines never trigger payouts on their own. A client can reclaim only work that was never delivered."],
         ].map(([t, b], i) => (
           <Reveal key={t} className="h-full" delay={i * 120}>

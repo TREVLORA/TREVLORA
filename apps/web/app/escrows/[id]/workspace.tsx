@@ -567,7 +567,7 @@ function VerifyBox({ escrow }: { escrow: EscrowView }) {
 
   async function check() {
     const h = (await sha256(text)).toString("hex");
-    if (h === escrow.termsHash) return setResult("✓ Matches the agreed terms.");
+    if (h === escrow.termsHash) return setResult("✓ Matches the terms recorded for this escrow.");
     const m = escrow.milestones.find((x) => x.submission === h);
     if (m) return setResult(`✓ Matches the delivery for "${m.title}".`);
     setResult("✗ No match. The text must be exactly the same, including spaces and line breaks.");

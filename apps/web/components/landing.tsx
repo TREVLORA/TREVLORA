@@ -356,7 +356,7 @@ export function FaqSection() {
 }
 
 const journey = [
-  ["Agree", "Client and freelancer agree on the work, the milestones and the amounts.", "The agreement text is fingerprinted with SHA-256. Only the fingerprint goes on-chain, so the terms can't be quietly changed later."],
+  ["Set up", "The client writes down the work, the milestones and the amounts, and the freelancer reviews them before starting.", "The agreement text is fingerprinted with SHA-256. Only the fingerprint goes on-chain, so the terms can't be quietly changed later."],
   ["Fund", "The client deposits the full amount into the Soroban escrow contract.", "From this moment the money is locked in the contract. Not with Trevlora, not with the other side."],
   ["Deliver", "The freelancer submits each milestone with a link to the work.", "Only a fingerprint of the delivery is recorded, so the client reviews exactly what was submitted."],
   ["Approve", "The client approves, and that milestone is paid out instantly.", "Not happy? Ask for changes or raise a dispute. If the client goes silent, a review period lets the freelancer claim."],
