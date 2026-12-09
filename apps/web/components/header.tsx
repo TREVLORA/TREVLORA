@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useWallet } from "@/lib/wallet";
+import { NETWORK } from "@/lib/config";
 import { WalletButton } from "@trevlora/ui";
 import { cx } from "./ui";
 import { Logo } from "./logo";
@@ -62,7 +63,7 @@ export function Header() {
           </Suspense>
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 sm:inline">Testnet</span>
+          <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium capitalize text-amber-800 sm:inline">{NETWORK.name}</span>
           <ThemeToggle />
           <WalletButton
             address={address}

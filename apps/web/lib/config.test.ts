@@ -37,3 +37,29 @@ describe("local storage keys", () => {
     expect(termsKey(7n)).not.toBe(termsKey(8n));
   });
 });
+
+describe("network setting", () => {
+  const load = async (env: Record<string, string>) => {
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    for (const [k, v] of Object.entries(env)) vi.stubEnv(k, v);
+    try {
+      return await import("./config");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  };
+  it("defaults to testnet with the built-in contract", async () => {
+    const c = await load({});
+    expect(c.NETWORK.name).toBe("testnet");
+  });
+  it("needs an explicit contract on mainnet", async () => {
+    await expect(load({ NEXT_PUBLIC_TREVLORA_NETWORK: "mainnet" })).rejects.toThrow(/CONTRACT_ID/);
+    const c = await load({ NEXT_PUBLIC_TREVLORA_NETWORK: "mainnet", NEXT_PUBLIC_TREVLORA_CONTRACT_ID: "CMAIN" });
+    expect(c.NETWORK.name).toBe("mainnet");
+    expect(c.CONTRACT_ID).toBe("CMAIN");
+  });
+  it("refuses an unknown network", async () => {
+    await expect(load({ NEXT_PUBLIC_TREVLORA_NETWORK: "mainet" })).rejects.toThrow(/Unknown network/);
+  });
+});

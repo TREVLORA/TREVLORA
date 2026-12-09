@@ -37,7 +37,7 @@ function loadKit(selectedWalletId?: string): Promise<Kit> {
     ]);
     StellarWalletsKit.init({
       modules: defaultModules(),
-      network: Networks.TESTNET,
+      network: NETWORK.name === "mainnet" ? Networks.PUBLIC : Networks.TESTNET,
       selectedWalletId,
     });
     return StellarWalletsKit;
