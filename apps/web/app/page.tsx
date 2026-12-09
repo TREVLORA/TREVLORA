@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import type { EscrowView } from "@trevlora/sdk";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, tokenSymbol } from "@/lib/config";
+import { loadEscrowList } from "@/lib/escrow-list";
 import { hiddenKey, parseHidden, serializeHidden } from "@/lib/hidden";
 import { DASHBOARD_FILTERS, filterCounts, hasDispute, matchesFilter, pendingActions, sortForDashboard, type DashboardFilter } from "@/lib/escrow-logic";
 import { EscrowCard } from "@/components/escrow-card";
@@ -74,7 +75,7 @@ function Landing() {
 }
 
 function Dashboard({ address }: { address: string }) {
-  const { trevlora } = useWallet();
+  const { trevlora, docs } = useWallet();
   const [escrows, setEscrows] = useState<EscrowView[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [skipped, setSkipped] = useState<number[]>([]);
@@ -99,8 +100,7 @@ function Dashboard({ address }: { address: string }) {
 
   useEffect(() => {
     let cancelled = false;
-    trevlora
-      .listEscrowsReport({ party: address })
+    loadEscrowList(trevlora, docs, address)
       .then(({ escrows: list, skipped: unread }) => {
         if (cancelled) return;
         setEscrows(list);
@@ -111,7 +111,7 @@ function Dashboard({ address }: { address: string }) {
     return () => {
       cancelled = true;
     };
-  }, [trevlora, address, version]);
+  }, [trevlora, docs, address, version]);
 
   const shown = useMemo(
     () =>
