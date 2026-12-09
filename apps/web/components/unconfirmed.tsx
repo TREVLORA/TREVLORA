@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Unconfirmed } from "@/lib/use-action";
 import { Button, Card } from "@/components/ui";
+import { useConfirm } from "@/components/confirm";
 
 /**
  * Shown when a transaction was sent but the network hasn't said what happened. It stays until the
@@ -18,6 +19,7 @@ export function UnconfirmedNotice({
   onDismiss: () => void;
 }) {
   const [checking, setChecking] = useState(false);
+  const confirm = useConfirm();
   return (
     <Card className="space-y-2 border-amber-300 bg-amber-50" role="alert">
       <h2 className="font-medium text-amber-950">Your last transaction isn&apos;t confirmed yet</h2>
@@ -47,8 +49,15 @@ export function UnconfirmedNotice({
         </Button>
         <Button
           variant="ghost"
-          onClick={() => {
-            if (confirm("Only continue if the transaction page shows it did not go through. Continue?")) onDismiss();
+          onClick={async () => {
+            const ok = await confirm({
+              title: "Did it really not go through?",
+              message: "Only continue if the transaction page shows it did not go through. Continuing could repeat it.",
+              confirmLabel: "It didn't go through",
+              cancelLabel: "Go back",
+              tone: "danger",
+            });
+            if (ok) onDismiss();
           }}
         >
           It didn&apos;t go through, continue

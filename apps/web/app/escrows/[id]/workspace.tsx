@@ -7,9 +7,10 @@ import { canClaimAutoApproval, containsNul, MAX_DELIVERY_BYTES, sha256, Trevlora
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
+import { arbiterNotice, withdrawBreakdown, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { isArchived } from "@/lib/errors";
 import { useAction } from "@/lib/use-action";
+import { useConfirm } from "@/components/confirm";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { downloadText, termsFilename } from "@/lib/terms-file";
 import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
@@ -24,6 +25,7 @@ export function EscrowWorkspace() {
   const { id } = useParams<{ id: string }>();
   const { address, trevlora, docs: docsClient } = useWallet();
   const toast = useToast();
+  const confirm = useConfirm();
   const [escrow, setEscrow] = useState<EscrowView | null>(null);
   const [documents, setDocuments] = useState<EscrowDocuments | null>(null);
   const [docsState, setDocsState] = useState<DocsState>("idle");
@@ -320,9 +322,28 @@ export function EscrowWorkspace() {
               <Button
                 variant="danger"
                 loading={pending === "cancel"}
-                onClick={() => {
-                  if (confirm("Cancel this escrow? This can't be undone."))
-                    run("cancel", "Escrow cancelled.", () => trevlora.cancelEscrow(eid));
+                onClick={async () => {
+                  const { lines, total } = withdrawBreakdown(escrow);
+                  const funded = escrow.status === "Funded";
+                  const ok = await confirm({
+                    title: funded ? "Withdraw from this job?" : "Cancel this agreement?",
+                    message: funded
+                      ? "Every milestone not yet paid goes back to the client. This can't be undone."
+                      : "Nothing has been deposited, so this just closes the agreement. This can't be undone.",
+                    details: funded
+                      ? [
+                          ...lines.map((l) => ({
+                            label: `${l.title}${l.forfeited ? " (delivered, waiting for review: you give up payment)" : ""}`,
+                            value: `${l.amount} ${symbol}`,
+                          })),
+                          { label: "Refunded to the client", value: `${total} ${symbol}`, emphasis: true },
+                        ]
+                      : undefined,
+                    confirmLabel: funded ? "Withdraw and refund" : "Cancel escrow",
+                    cancelLabel: "Keep it",
+                    tone: "danger",
+                  });
+                  if (ok) run("cancel", "Escrow cancelled.", () => trevlora.cancelEscrow(eid));
                 }}
               >
                 {escrow.status === "Created" ? "Cancel escrow" : "Withdraw and refund client"}
@@ -363,6 +384,7 @@ function MilestoneRow({
 }) {
   const { trevlora, docs } = useWallet();
   const toast = useToast();
+  const confirm = useConfirm();
   const [delivery, setDelivery] = useState("");
   const [split, setSplit] = useState("");
   const outcome = settlement(m.amount, split);
@@ -488,10 +510,20 @@ function MilestoneRow({
               <Button
                 disabled={!!recipientProblem}
                 loading={pending === key("approve")}
-                onClick={() => {
+                onClick={async () => {
                   // Paying can't be undone, so check before releasing money for work that hasn't been read.
                   const unread = unreadEvidence(m, documents, false);
-                  if (unread.length && !confirm(`You haven't opened ${listItems(unread)} yet. Approving releases ${m.amount} ${symbol} to the freelancer and can't be undone. Pay anyway?`)) return;
+                  if (
+                    unread.length &&
+                    !(await confirm({
+                      title: "Pay without opening the delivery?",
+                      message: `You haven't opened ${listItems(unread)} yet. Approving releases ${m.amount} ${symbol} to the freelancer and can't be undone.`,
+                      confirmLabel: "Pay anyway",
+                      cancelLabel: "Go back",
+                      tone: "danger",
+                    }))
+                  )
+                    return;
                   run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!));
                 }}
               >
@@ -530,8 +562,15 @@ function MilestoneRow({
             <Button
               variant="danger"
               loading={pending === key("dispute")}
-              onClick={() => {
-                if (confirm("Raise a dispute? This milestone's payment will be frozen until it's settled."))
+              onClick={async () => {
+                const ok = await confirm({
+                  title: "Raise a dispute?",
+                  message: "This milestone's payment will be frozen until it's settled.",
+                  confirmLabel: "Raise dispute",
+                  cancelLabel: "Go back",
+                  tone: "danger",
+                });
+                if (ok)
                   run(key("dispute"), "Dispute raised. The milestone is frozen.", () => trevlora.raiseDispute(id, m.index));
               }}
             >
@@ -559,11 +598,21 @@ function MilestoneRow({
           {m.status === "Disputed" && role === "arbiter" && (
             <form
               className="w-full space-y-3"
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 if (!outcome.ok) return;
                 const unread = unreadEvidence(m, documents, true);
-                if (unread.length && !confirm(`You haven't read ${listItems(unread)} yet. Resolving is final and moves the money as shown. Continue?`)) return;
+                if (
+                  unread.length &&
+                  !(await confirm({
+                    title: "Decide without reading everything?",
+                    message: `You haven't read ${listItems(unread)} yet. Resolving is final and moves the money as shown.`,
+                    confirmLabel: "Resolve anyway",
+                    cancelLabel: "Go back",
+                    tone: "danger",
+                  }))
+                )
+                  return;
                 run(key("resolve"), "Dispute resolved.", () => trevlora.resolveDispute(id, m.index, outcome.toFreelancer));
               }}
             >
