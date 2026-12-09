@@ -50,6 +50,7 @@ Backlog items are referenced as `B-nn` in [../backlog.md](../backlog.md).
 | C-7 | Info | Milestones can be submitted in any order |
 | C-8 | Low | A token on the allowlist can silently expire if no escrow uses it for about 120 days |
 | C-9 | Info | `fund_escrow` subtracts balances without `checked_sub` |
+| C-10 | Info | A token issuer can freeze or claw back escrowed funds, and the contract cannot prevent it |
 
 ### C-1. A funded client with an absent freelancer has no exit (medium)
 After funding, only the freelancer can call `cancel_escrow`. The client's other exits are the deadline refund (needs a deadline) or a dispute that the freelancer concedes (or an arbiter rules on). If the freelancer disappears, no milestone has a deadline and there is no arbiter, the funds are locked until the freelancer returns. The client can raise a dispute, but without an arbiter the client's only resolution is to pay the freelancer in full.
@@ -81,9 +82,14 @@ Either party can always end a dispute by conceding, so funds are never permanent
 ### C-9. Unchecked subtraction (info)
 `after - before` in `fund_escrow` should be `after.checked_sub(before)` returning `TransferMismatch`. No known token can trigger an overflow here. It costs nothing to remove the question for an auditor.
 
+### C-10. Issuer powers over escrowed funds (info)
+A token issuer can freeze the contract's balance, deauthorize a recipient, or (if clawback is enabled on the asset) take tokens back. `pay` moves state first and then calls `transfer`; a failed transfer reverts the whole invocation, so a freeze cannot corrupt the records or cause a double payment. A clawback makes the real balance smaller than `remaining()`, so later payouts fail and the first-paid party is the one who is made whole.
+
+**Decision: no contract change.** The contract has no honest way to detect or undo an action by the issuer, and any "rescue" path would be a new way to move funds. Adding a pre-transfer balance check would only change which call fails. The mitigations are outside the contract: the allowlist policy, the recipient check in the SDK and web app (B-32), and the documentation in [security.md](../security.md). The auditor is asked in question 2 to confirm this.
+
 ## Questions for the external auditor
 
 1. Is the "last event is `escrow_completed`" ordering relied on by any consumer in a way that makes reordering a breaking change?
-2. Is there any token behaviour on the allowlist (USDC issuer freeze or clawback of the contract's balance) that could leave `remaining()` higher than the real balance? [security.md](../security.md) does not discuss issuer controls on USDC; the contract cannot defend against them.
+2. Is there any token behaviour on the allowlist (USDC issuer freeze or clawback of the contract's balance) that could leave `remaining()` higher than the real balance, beyond what [C-10](#c-10-issuer-powers-over-escrowed-funds-info) and [security.md](../security.md) describe? We decided against a contract change; please confirm.
 3. Does `cancel_escrow` by the freelancer with a `Submitted` milestone match what both parties would expect, given the delivery is refunded rather than paid?
 4. Are the storage rent assumptions (30-day threshold, 120-day bump) right for mainnet's maximum entry TTL?
