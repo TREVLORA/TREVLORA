@@ -64,6 +64,8 @@ export function loadConfig(env = process.env) {
     readLimit: limit("READ_RATE_LIMIT", 60, "RATE_LIMIT_WINDOW"),
     readIpLimit: limit("READ_IP_RATE_LIMIT", 300, "RATE_LIMIT_WINDOW"),
     escrowCacheMs: whole(env, "ESCROW_CACHE_MS", 5000),
+    // How often the event indexer reads new contract events, in ms. 0 turns it off.
+    indexerIntervalMs: whole(env, "INDEXER_INTERVAL_MS", 15_000),
     rpcTimeoutMs: whole(env, "RPC_TIMEOUT_MS", 8000),
     // How long stored terms and deliveries are kept. 0 keeps them until their author deletes them.
     // Bearer token for GET /metrics. Without it the endpoint is not served.

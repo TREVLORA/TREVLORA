@@ -1,9 +1,11 @@
 import { serve } from "@hono/node-server";
+import { rpc } from "@stellar/stellar-sdk";
 import { createApp } from "./app.js";
 import { sdkChainReader, verifyContract } from "./chain.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
 import { jsonLogger } from "./observe.js";
+import { rpcEventSource, scheduleIndexer } from "./indexer.js";
 import { schedulePurge } from "./retention.js";
 
 const cfg = loadConfig();
@@ -12,6 +14,14 @@ const db = await openDb(cfg.databaseUrl, cfg.pool);
 schedulePurge(db, cfg.retentionDays, (m) => log("info", m));
 const chain = sdkChainReader(cfg.contractId, cfg.network, { timeoutMs: cfg.rpcTimeoutMs });
 await verifyContract(chain, cfg.contractId, cfg.network.name);
+if (cfg.indexerIntervalMs > 0) {
+  const server = new rpc.Server(cfg.network.rpcUrl, { allowHttp: cfg.network.rpcUrl.startsWith("http://") });
+  scheduleIndexer(
+    { db, chain, contractId: cfg.contractId, source: rpcEventSource(server, cfg.contractId) },
+    cfg.indexerIntervalMs,
+    (level, message, fields) => log(level, message, fields),
+  );
+}
 const app = createApp({
   db,
   chain,
@@ -25,6 +35,7 @@ const app = createApp({
   readLimit: cfg.readLimit,
   readIpLimit: cfg.readIpLimit,
   escrowCacheMs: cfg.escrowCacheMs,
+  indexer: cfg.indexerIntervalMs > 0,
   trustProxy: cfg.trustProxy,
 });
 
