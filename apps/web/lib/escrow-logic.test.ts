@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowEvent, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -340,5 +340,19 @@ describe("changesRequested", () => {
     expect(changesRequested(pending, [], { terms: null, deliveries: [] })).toBe(false);
     expect(changesRequested(ms({ index: 1, status: "Submitted", submission: "ab" }), [ev("submission_rejected", 1)], null)).toBe(false);
     expect(changesRequested(ms({ index: 1, status: "Disputed" }), [ev("submission_rejected", 1)], null)).toBe(false);
+  });
+});
+
+describe("arbiterNotice", () => {
+  it("warns the freelancer before the work is done", () => {
+    expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Funded" }), "freelancer")).toMatch(/without your agreement/);
+    expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Created" }), "freelancer")).not.toBeNull();
+  });
+  it("says nothing without an arbiter, to other roles, or once the escrow is over", () => {
+    expect(arbiterNotice(escrow({ arbiter: null }), "freelancer")).toBeNull();
+    expect(arbiterNotice(escrow({ arbiter: ARBITER }), "client")).toBeNull();
+    expect(arbiterNotice(escrow({ arbiter: ARBITER }), "arbiter")).toBeNull();
+    expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Completed" }), "freelancer")).toBeNull();
+    expect(arbiterNotice(escrow({ arbiter: ARBITER, status: "Cancelled" }), "freelancer")).toBeNull();
   });
 });

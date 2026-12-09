@@ -29,6 +29,18 @@ export function pendingActions(escrow: EscrowView, address: string | null, now =
   return out;
 }
 
+/**
+ * What the freelancer should know about the arbiter before starting work. The client chose the
+ * arbiter alone when creating the escrow, and the freelancer never signed anything, so an arbiter
+ * who can split a disputed milestone is someone the freelancer must check. Null when it does not
+ * apply: no arbiter, not the freelancer, or the work is already finished or cancelled.
+ */
+export function arbiterNotice(escrow: EscrowView, role: Role): string | null {
+  if (role !== "freelancer" || !escrow.arbiter) return null;
+  if (escrow.status !== "Created" && escrow.status !== "Funded") return null;
+  return "The client named an arbiter without your agreement. If a milestone is disputed, the arbiter alone can decide how it is split between you and the client. Check that you trust this account before you start.";
+}
+
 export function hasDispute(escrow: EscrowView): boolean {
   return escrow.milestones.some((m) => m.status === "Disputed");
 }

@@ -7,7 +7,7 @@ import { canClaimAutoApproval, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, Tre
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
+import { arbiterNotice, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
 import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
@@ -210,6 +210,12 @@ export function EscrowWorkspace() {
             </div>
             <FundsBar escrow={escrow} showRemaining symbol={symbol} className="mt-4" />
           </Card>
+
+          {arbiterNotice(escrow, role) && (
+            <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <strong>Check the arbiter before you start.</strong> {arbiterNotice(escrow, role)}
+            </p>
+          )}
 
           {isMember && <SignInBanner state={docsState} hasDocuments={!!documents} onSignIn={loadDocuments} />}
 
