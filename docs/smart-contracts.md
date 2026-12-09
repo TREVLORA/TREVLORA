@@ -50,6 +50,7 @@ A client can set a review period when creating an escrow. It protects freelancer
 | `set_token_allowed(token, bool)` | admin | Allowlist for **new** escrows. Existing escrows are unaffected |
 | `propose_admin(new)` | admin | Starts handing over the admin role. Nothing changes until the new address accepts |
 | `accept_admin()` | proposed admin | Completes the handover. `pending_admin()` shows who it is waiting on |
+| `extend_ttl(escrow_id)`, `extend_token(token)` | anyone | Keep storage from expiring. No signature, change only expiry times. `extend_token` never lists an unlisted token |
 | `get_escrow`, `get_milestone`, `escrow_count`, `is_token_allowed`, `admin` | anyone | Read-only |
 
 ## Events

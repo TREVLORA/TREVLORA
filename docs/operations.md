@@ -41,3 +41,17 @@ Health: `GET /health` says the process is running. `GET /ready` says the databas
 | Retention | No `Retention: removed` line for 30 days while old documents exist | The purge isn't running | `RETENTION_DAYS` and the startup log |
 
 These are starting points. Tune them to your traffic, and review them when the service moves to a real network.
+
+## Keeping contract storage alive
+
+Soroban deletes (archives) storage that is not renewed. Using an escrow renews it for about 120 days, but an escrow nobody touches, the contract instance and the token allowlist can all lapse. `scripts/keeper.sh` renews them with the public `extend_ttl` and `extend_token` calls, which need no party's signature:
+
+```sh
+CONTRACT_ID=C... TOKENS="C...usdc C...xlm" ./scripts/keeper.sh <identity> testnet
+```
+
+- **Schedule:** at least every 30 days (the renewal threshold is 30 days left, the extension 120). Weekly is comfortable. A scheduled GitHub Actions job or a cron entry on the API host both work.
+- **Cost:** one small transaction per escrow. Set `FROM` to the lowest escrow id that is still open to skip old, settled ones.
+- **If an escrow fails** it has probably been archived already: restore it first (`restoreEscrow` in the SDK, or `stellar contract restore`), then run the keeper again.
+- **Not covered:** the escrowed funds sit in the token contract's own storage, which this contract cannot extend. Active escrows are kept alive by this script, and the token issuer's contract keeps its own entries alive when used.
+- Not yet run against a real network: try it on Testnet before relying on it.
