@@ -1981,3 +1981,44 @@ fn admin_handover_emits_an_event_at_each_step() {
         .to_xdr(&s.env, &s.escrow.address)
     );
 }
+
+#[test]
+fn anyone_can_extend_ttl_without_signing_and_state_is_unchanged() {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    let s = setup();
+    let e = &s.env;
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &0u64,
+        &vec![e, ms(e, "only", 100, 0)],
+    );
+    let before = s.escrow.get_escrow(&id);
+    s.escrow.extend_ttl(&id);
+    // No signature was needed for that call.
+    assert!(e.auths().is_empty());
+    assert_eq!(s.escrow.get_escrow(&id), before);
+    let ttl = e.as_contract(&s.escrow.address, || {
+        e.storage()
+            .persistent()
+            .get_ttl(&crate::storage::DataKey::Escrow(id))
+    });
+    assert!(ttl >= crate::storage::BUMP_AMOUNT - 1);
+    assert_eq!(
+        s.escrow.try_extend_ttl(&999),
+        Err(Ok(Error::EscrowNotFound))
+    );
+}
+
+#[test]
+fn extend_token_keeps_listed_tokens_and_never_lists_new_ones() {
+    let s = setup();
+    let other = Address::generate(&s.env);
+    assert!(s.escrow.extend_token(&s.token.address));
+    assert!(!s.escrow.extend_token(&other));
+    assert!(!s.escrow.is_token_allowed(&other));
+    assert!(s.env.auths().is_empty());
+}

@@ -103,6 +103,19 @@ impl TrevloraEscrow {
         is_token_allowed(&env, &token)
     }
 
+    /// Keep an escrow's storage (and the contract instance) alive. Anyone may call it, it needs
+    /// no signature, and it changes nothing but expiry times, so it cannot be used to hurt a party.
+    pub fn extend_ttl(env: Env, escrow_id: u64) -> Result<(), Error> {
+        load_escrow(&env, escrow_id).map(|_| ())
+    }
+
+    /// Keep an allowlisted token's entry alive. Anyone may call it. A token that is not on the
+    /// allowlist is left alone, so this cannot be used to re-list one. Returns whether it is listed.
+    pub fn extend_token(env: Env, token: Address) -> bool {
+        bump_instance(&env);
+        is_token_allowed(&env, &token)
+    }
+
     // ------------------------------------------------------------------
     // Escrow lifecycle
     // ------------------------------------------------------------------
