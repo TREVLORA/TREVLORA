@@ -9,6 +9,7 @@ import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
 import { changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { useAction } from "@/lib/use-action";
+import { useAutoRefresh } from "@/lib/use-auto-refresh";
 import { recipientProblemText, useRecipientCheck } from "@/lib/use-recipient";
 import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
@@ -106,6 +107,8 @@ export function EscrowWorkspace() {
   }, [escrow, docsClient]);
 
   const { run, pending, unconfirmed, recheck, dismissUnconfirmed } = useAction(reload, reload);
+  // Pick up what the other party did, without a manual reload. Not while an action is running.
+  useAutoRefresh(reload, pending !== null || unconfirmed !== null);
   // Only the client pays, so only the client needs to know if the freelancer can't receive it.
   const payingClient = !!escrow && roleOf(escrow, address) === "client" && escrow.status === "Funded";
   const recipientProblem = recipientProblemText(
