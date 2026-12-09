@@ -369,6 +369,27 @@ describe("fallbacks", () => {
   });
 });
 
+describe("caching and NUL characters", () => {
+  it("marks sign-in and document responses no-store, including errors", async () => {
+    const token = await login(client);
+    const ok = await call("/escrows/1/documents", token);
+    expect(ok.headers.get("Cache-Control")).toBe("no-store");
+    const challenge = await app.request(`/auth/challenge?account=${client.publicKey()}`);
+    expect(challenge.headers.get("Cache-Control")).toBe("no-store");
+    const denied = await call("/escrows/1/documents", null);
+    expect(denied.status).toBe(401);
+    expect(denied.headers.get("Cache-Control")).toBe("no-store");
+    const missing = await call("/escrows/99/documents", token);
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("Cache-Control")).toBe("no-store");
+  });
+
+  it("refuses terms and deliveries containing a NUL character with 422, not 500", async () => {
+    expect((await call("/escrows/1/terms", await login(client), "PUT", { content: "a\u0000b" })).status).toBe(422);
+    expect((await call("/escrows/1/milestones/0/delivery", await login(freelancer), "PUT", { content: "a\u0000b" })).status).toBe(422);
+  });
+});
+
 describe("readiness and upstream timeouts", () => {
   const signIn = async (a: ReturnType<typeof createApp>) => {
     const ch = await a.request(`/auth/challenge?account=${client.publicKey()}`);

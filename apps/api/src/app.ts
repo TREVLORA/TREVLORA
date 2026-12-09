@@ -2,7 +2,7 @@ import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
 import { secureHeaders } from "hono/secure-headers";
-import { MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
+import { containsNul, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES, sha256, type EscrowView } from "@trevlora/sdk";
 import { createChallenge, issueToken, readToken, verifyChallenge, type AuthConfig } from "./auth.js";
 import { cacheEscrows, ChainUnavailableError, withTimeout, type ChainReader } from "./chain.js";
 import type { Db } from "./db.js";
@@ -59,6 +59,14 @@ export function createApp(deps: AppDeps) {
       allowMethods: ["GET", "PUT", "POST", "OPTIONS"],
     }),
   );
+
+  // Sign-in and document routes carry tokens and private text. No browser, proxy or CDN may keep them.
+  for (const path of ["/auth/*", "/escrows/*"]) {
+    app.use(path, async (c, next) => {
+      await next();
+      c.res.headers.set("Cache-Control", "no-store");
+    });
+  }
 
   const byIp = rateLimit(
     createLimiter(deps.authLimit ?? { limit: 30, windowMs: 60_000 }),
@@ -170,6 +178,8 @@ export function createApp(deps: AppDeps) {
     const body = await c.req.json<{ content?: unknown }>().catch(() => ({}) as { content?: unknown });
     if (typeof body.content !== "string" || body.content.length === 0) return c.json({ error: "Missing content" }, 400);
     if (Buffer.byteLength(body.content) > maxBytes) return c.json({ error: `Content is over ${maxBytes} bytes` }, 413);
+    // PostgreSQL text cannot hold a NUL character, so storing it would fail with a 500.
+    if (containsNul(body.content)) return c.json({ error: "Content can't contain a NUL (U+0000) character" }, 422);
     return body.content;
   }
 
