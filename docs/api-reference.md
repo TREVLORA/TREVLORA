@@ -65,6 +65,8 @@ Checks that the database and the Stellar RPC node both answer. Returns `200` wit
 
 ## Errors and limits
 
-Errors are `{ "error": "message" }` with a status code: `400` bad input, `401` not signed in, `403` wrong role, `404` unknown escrow or milestone, `413` content too large, `422` content doesn't match the on-chain hash, `429` rate limited (with `Retry-After` seconds), `409` the escrow's on-chain data has been archived and must be restored first, `503` the Stellar RPC node did not answer in time (with `Retry-After`; try again).
+Sign-in and document responses carry `Cache-Control: no-store`, so nothing between the service and the browser may keep them.
+
+Errors are `{ "error": "message" }` with a status code: `400` bad input, `401` not signed in, `403` wrong role, `404` unknown escrow or milestone, `413` content too large, `422` content doesn't match the on-chain hash or contains a NUL (U+0000) character, `429` rate limited (with `Retry-After` seconds), `409` the escrow's on-chain data has been archived and must be restored first, `503` the Stellar RPC node did not answer in time (with `Retry-After`; try again).
 
 Sign-in is limited per IP and uploads per wallet. See the [service README](../apps/api/README.md) for the settings.
