@@ -173,3 +173,25 @@ describe("TrevloraDocs deleteMyDocuments", () => {
     expect(seen).toEqual([{ url: "https://api.test/escrows/7/documents", method: "DELETE" }]);
   });
 });
+
+describe("TrevloraDocs indexer reads", () => {
+  const docs = () => new TrevloraDocs({ apiUrl: "https://api.test/", publicKey: user.publicKey(), signTransaction: vi.fn() });
+
+  it("asks for a party's escrows without a session", async () => {
+    const seen: { url: string; auth: unknown }[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+      seen.push({ url, auth: (init?.headers as Record<string, string>)?.Authorization });
+      return new Response(JSON.stringify({ indexedLedger: 9, escrows: [{ id: 4 }] }), { status: 200 });
+    }));
+    const out = await docs().indexedEscrows("GABC", { limit: 5 });
+    expect(out.escrows).toEqual([{ id: 4 }]);
+    expect(seen).toEqual([{ url: "https://api.test/indexer/escrows?party=GABC&limit=5", auth: undefined }]);
+  });
+
+  it("reads an escrow's stored events, and throws when the server has no indexer", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ events: [{ id: "e1", type: "escrow_funded" }] }), { status: 200 })));
+    expect((await docs().indexedEvents(3n))[0].type).toBe("escrow_funded");
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "off" }), { status: 503 })));
+    await expect(docs().indexedEscrows("GABC")).rejects.toMatchObject({ status: 503 });
+  });
+});

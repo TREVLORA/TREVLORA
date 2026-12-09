@@ -24,6 +24,26 @@ export interface TrevloraDocsOptions {
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 }
 
+/** An escrow as the indexer last saw it. Read the escrow itself from the chain for its current state. */
+export interface IndexedEscrow {
+  id: number;
+  client: string;
+  freelancer: string;
+  arbiter: string | null;
+  status: string;
+  updatedAt: string;
+}
+
+/** A stored event. Amounts and hashes in `data` are strings (decimal and hex), not bigints. */
+export interface IndexedEvent {
+  id: string;
+  type: string;
+  ledger: number;
+  at: string;
+  txHash: string;
+  data: Record<string, unknown>;
+}
+
 export class TrevloraApiError extends Error {
   constructor(public readonly status: number, message: string) {
     super(message);
@@ -140,6 +160,22 @@ export class TrevloraDocs {
   async getDocuments(escrowId: bigint | number, opts: { interactive?: boolean } = {}): Promise<EscrowDocuments> {
     const res = await this.authed(`/escrows/${escrowId}/documents`, {}, opts.interactive ?? true);
     return (await res.json()) as EscrowDocuments;
+  }
+
+  /**
+   * Escrows the indexer has stored for `party` (any role), newest first. No sign-in needed: it is
+   * public chain data. Throws a `TrevloraApiError` (503 when the server runs no indexer), so a
+   * caller can fall back to reading the chain. `indexedLedger` is how far the indexer has read.
+   */
+  async indexedEscrows(party: string, opts: { limit?: number } = {}): Promise<{ escrows: IndexedEscrow[]; indexedLedger: number | null }> {
+    const q = new URLSearchParams({ party, ...(opts.limit ? { limit: String(opts.limit) } : {}) });
+    return (await (await this.fetch(`/indexer/escrows?${q}`, { auth: false })).json()) as { escrows: IndexedEscrow[]; indexedLedger: number | null };
+  }
+
+  /** The stored history of an escrow, oldest first. Unlike the RPC node it keeps events older than about 7 days. */
+  async indexedEvents(escrowId: bigint | number): Promise<IndexedEvent[]> {
+    const res = await this.fetch(`/indexer/escrows/${escrowId}/events`, { auth: false });
+    return ((await res.json()) as { events: IndexedEvent[] }).events;
   }
 
   // Sign in on first use, and once more if the session has expired.
