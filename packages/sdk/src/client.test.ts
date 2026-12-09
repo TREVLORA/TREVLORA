@@ -114,6 +114,29 @@ describe("escrowCount and listEscrows", () => {
     const out = await t.listEscrows({ limit: 3 });
     expect(out.map((e) => e.id)).toEqual([20n, 19n, 18n]);
   });
+  it("skips an escrow that cannot be read and reports it", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined], 3: ["A", "B", undefined] });
+    const real = (t.getEscrow as any).getMockImplementation();
+    vi.spyOn(t, "getEscrow").mockImplementation(async (id) => {
+      if (Number(id) === 2) throw new Error("bad entry");
+      return real(id);
+    });
+    expect((await t.listEscrows()).map((e) => e.id)).toEqual([3n, 1n]);
+    const r = await t.listEscrowsReport();
+    expect(r.skipped).toEqual([2]);
+    expect(r.escrows.map((e) => e.id)).toEqual([3n, 1n]);
+  });
+  it("throws when every read fails, instead of looking empty", async () => {
+    const t = fake({ 1: ["A", "B", undefined] });
+    vi.spyOn(t, "getEscrow").mockRejectedValue(new Error("network down"));
+    await expect(t.listEscrows()).rejects.toThrow("network down");
+  });
+  it("does not read older pages once the limit is met", async () => {
+    const parties = Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, ["A", "B", undefined]]));
+    const t = fake(parties as any);
+    await t.listEscrows({ limit: 3 });
+    expect((t.getEscrow as any).mock.calls.length).toBe(8);
+  });
   it("returns an empty list when there are no escrows", async () => {
     expect(await fake({}).listEscrows()).toEqual([]);
   });

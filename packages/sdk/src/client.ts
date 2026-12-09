@@ -274,21 +274,48 @@ export class Trevlora {
   /**
    * List escrows, newest first, optionally only those where `party` is the
    * client, freelancer or arbiter. Reads every escrow through RPC, so it suits
-   * small deployments; use an event indexer at scale.
+   * small deployments; use an event indexer at scale. An escrow that cannot be
+   * read is left out; use `listEscrowsReport` to learn which ones.
    */
   async listEscrows(opts: { party?: string; limit?: number } = {}): Promise<EscrowView[]> {
+    return (await this.listEscrowsReport(opts)).escrows;
+  }
+
+  /**
+   * Like `listEscrows`, but also returns the ids that could not be read, so a caller can say the
+   * list is incomplete. Throws the first error if every read failed (the network is probably down),
+   * rather than returning an empty list that looks like "no escrows".
+   */
+  async listEscrowsReport(
+    opts: { party?: string; limit?: number } = {},
+  ): Promise<{ escrows: EscrowView[]; skipped: number[] }> {
     const count = await this.escrowCount();
     const ids = Array.from({ length: count }, (_, i) => count - i);
-    const out: EscrowView[] = [];
+    const escrows: EscrowView[] = [];
+    const skipped: number[] = [];
+    let firstError: unknown;
+    let read = 0;
     const batch = 8;
     for (let i = 0; i < ids.length; i += batch) {
-      const page = await Promise.all(ids.slice(i, i + batch).map((id) => this.getEscrow(id)));
-      for (const e of page) {
-        if (!opts.party || [e.client, e.freelancer, e.arbiter].includes(opts.party)) out.push(e);
+      const chunk = ids.slice(i, i + batch);
+      const page = await Promise.allSettled(chunk.map((id) => this.getEscrow(id)));
+      page.forEach((r, k) => {
+        if (r.status === "rejected") {
+          skipped.push(chunk[k]);
+          firstError ??= r.reason;
+          return;
+        }
+        read++;
+        const e = r.value;
+        if (!opts.party || [e.client, e.freelancer, e.arbiter].includes(opts.party)) escrows.push(e);
+      });
+      // Stop reading older pages once there are enough.
+      if (opts.limit && escrows.length >= opts.limit) {
+        return { escrows: escrows.slice(0, opts.limit), skipped };
       }
-      if (opts.limit && out.length >= opts.limit) return out.slice(0, opts.limit);
     }
-    return out;
+    if (ids.length > 0 && read === 0) throw firstError;
+    return { escrows, skipped };
   }
 
   /** On-chain history of an escrow, oldest first (limited by RPC retention). */
