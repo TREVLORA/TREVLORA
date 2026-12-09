@@ -63,7 +63,7 @@ export function Header() {
           </Suspense>
         </nav>
         <div className="ml-auto flex items-center gap-2 sm:gap-3">
-          <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium capitalize text-amber-800 sm:inline">{NETWORK.name}</span>
+          <span className="hidden rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 sm:inline">{NETWORK.name === "mainnet" ? "Mainnet" : "Testnet"}</span>
           <ThemeToggle />
           <WalletButton
             address={address}
