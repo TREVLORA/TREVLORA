@@ -13,7 +13,7 @@ const ms = (over: Partial<MilestoneView> = {}): MilestoneView => ({
   submission: null, submittedAt: null, disputedBy: null, ...over,
 });
 const escrow = (over: Partial<EscrowView> = {}, milestones: MilestoneView[] = [ms()]): EscrowView => ({
-  id: 1n, client: CLIENT, freelancer: FREELANCER, arbiter: ARBITER, token: "C", termsHash: "00",
+  id: 1n, idString: "1", client: CLIENT, freelancer: FREELANCER, arbiter: ARBITER, token: "C", termsHash: "00",
   reviewPeriod: 0, totalAmount: "100", fundedAmount: "100", releasedAmount: "0", refundedAmount: "0",
   remainingAmount: "100", status: "Funded", createdAt: T0, milestones, ...over,
 });

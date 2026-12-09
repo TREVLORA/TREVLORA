@@ -43,11 +43,14 @@ Writes are simulated first. A contract rule violation throws a `TrevloraError` w
 | `autoApprovalAt`, `canClaimAutoApproval` | When a silent client's review period ends |
 | `fetchEscrowEvents` | Read an escrow's events from RPC |
 | `toBaseUnits`, `fromBaseUnits` | Convert `"12.5"` to 7-decimal integers and back |
-| `sha256`, `toHash32` | Fingerprints for terms and deliveries |
+| `sha256`, `contentHash`, `parseHash32` | Fingerprints for terms and deliveries. A string or bytes passed as `terms` or `delivery` is always hashed, even if it looks like a hash. To pass a hash you already have, write `{ hash: "ab12…" }` |
 | `TESTNET`, `MAINNET`, `usdcContractId` | Network presets |
 | `TrevloraError`, `ERROR_MESSAGES` | Typed errors with readable messages |
 
 ## Notes
+
+- **Ids.** `EscrowView.id` is a `bigint`, which `JSON.stringify` cannot serialise. Use `idString` when you need text.
+- **Writes need a wallet.** Every write throws "connect a wallet" at once if the client was built without a `publicKey`.
 
 - The contract is unaudited and deployed on **Testnet only**.
 - RPC nodes keep about 7 days of events; older history needs your own indexer.

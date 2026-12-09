@@ -31,6 +31,7 @@ const auth: AuthConfig = {
 async function makeEscrow(): Promise<EscrowView> {
   return {
     id: 1n,
+    idString: "1",
     client: client.publicKey(),
     freelancer: freelancer.publicKey(),
     arbiter: arbiter.publicKey(),
