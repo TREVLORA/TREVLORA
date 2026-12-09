@@ -55,6 +55,11 @@ A successful read looks like this:
 }
 ```
 
+### `POST /auth/logout` and `POST /auth/logout-all`
+Need `Authorization: Bearer <token>`. `logout` ends the session the token belongs to, and `logout-all` ends every session of the account (it returns how many it ended). Both are safe to repeat after the first call, which then answers `401` because the session is gone.
+
+Sessions are kept on the server, so a token stops working as soon as its session is ended, not only when it expires. A signed sign-in challenge works once: submitting it a second time to `POST /auth/token` returns `401`.
+
 ## Other
 
 ### `GET /health`

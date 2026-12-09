@@ -32,6 +32,7 @@ The service never holds keys and can't move funds. If it goes down or is wiped, 
 | PUT | `/escrows/:id/milestones/:i/delivery` `{ content }` | freelancer |
 | GET | `/escrows/:id/documents` | any party |
 | GET | `/health` | anyone. Liveness: the process is up |
+| POST | `/auth/logout`, `/auth/logout-all` | a session. End this session, or all of the account's sessions |
 | GET | `/ready` | anyone. Readiness: the database and the RPC node answer, else `503` |
 
 Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, deliveries 10 KB. Use [`TrevloraDocs`](../../packages/sdk/src/docs.ts) from `@trevlora/sdk` instead of calling these by hand.
