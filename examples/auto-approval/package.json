@@ -11,7 +11,7 @@
     "@trevlora/sdk": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22",
+    "@types/node": "^26",
     "tsx": "^4.20.0"
   }
 }
