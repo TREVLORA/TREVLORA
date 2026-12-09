@@ -9,6 +9,7 @@ import {
 } from "./generated.js";
 import { fromBaseUnits, STELLAR_DECIMALS, toBaseUnits } from "./amounts.js";
 import { readTokenDecimals } from "./token.js";
+import { retryOnRateLimit } from "./retry.js";
 import { toHash32 } from "./hash.js";
 import { explorerTxUrl, TESTNET, type NetworkConfig } from "./networks.js";
 import { fetchEscrowEvents, type EscrowEvent } from "./events.js";
@@ -39,6 +40,12 @@ export interface TrevloraOptions {
   decimals?: number;
   /** Allow plain-HTTP RPC (local development only). */
   allowHttp?: boolean;
+  /** Seconds a built transaction stays valid for. Defaults to the Stellar SDK's own (300). */
+  timeoutInSeconds?: number;
+  /** Maximum fee per operation in stroops, as a string. Defaults to the network minimum, then adds the simulated resource fee. */
+  fee?: string;
+  /** How many more times to try when the RPC answers 429 "too many requests". Default 3; 0 turns it off. */
+  rpcRetries?: number;
 }
 
 export interface MilestoneParams {
@@ -143,7 +150,11 @@ export class Trevlora {
     this.publicKey = opts.publicKey;
     this.contractId = opts.contractId;
     this.rpc = new rpc.Server(this.network.rpcUrl, { allowHttp: opts.allowHttp });
+    retryOnRateLimit(this.rpc.httpClient as never, { retries: opts.rpcRetries ?? 3 });
+    // The same server, so the contract client's reads and sends get the retry too.
+    const shared = { server: this.rpc, timeoutInSeconds: opts.timeoutInSeconds, fee: opts.fee };
     this.contract = new EscrowContract({
+      ...shared,
       contractId: opts.contractId,
       rpcUrl: this.network.rpcUrl,
       networkPassphrase: this.network.networkPassphrase,
@@ -153,6 +164,7 @@ export class Trevlora {
     });
     this.reader = opts.publicKey
       ? new EscrowContract({
+          ...shared,
           contractId: opts.contractId,
           rpcUrl: this.network.rpcUrl,
           networkPassphrase: this.network.networkPassphrase,

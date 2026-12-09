@@ -431,3 +431,12 @@ describe("canReceive", () => {
     expect(await t.canReceive(account, xlm)).toEqual({ canReceive: true, checked: false });
   });
 });
+
+describe("transaction options", () => {
+  it("passes fee and timeout to the contract client, and shares one RPC server with it", () => {
+    const t = new Trevlora({ contractId: CONTRACT, publicKey: CLIENT, fee: "5000", timeoutInSeconds: 60 });
+    const o = (t.contract as any).options;
+    expect(o).toMatchObject({ fee: "5000", timeoutInSeconds: 60 });
+    expect(o.server).toBe(t.rpc);
+  });
+});
