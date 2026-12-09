@@ -37,7 +37,7 @@ Reviewed: every public function and helper in `lib.rs`, plus `types.rs` and `sto
 
 ### 3. A dispute can freeze a milestone indefinitely (low)
 Either party may dispute a `Pending` or `Submitted` milestone. Without an arbiter the client can only resolve by paying in full and the freelancer only by refunding in full, so a party who refuses to concede keeps the funds locked, including after a deadline. This is documented, and it hurts both sides equally, but it is a griefing path.
-**Mitigation:** the FAQ tells parties to agree on an arbiter. A timeout after which an unresolved dispute can be split or refunded is an option.
+**Mitigation:** the FAQ tells parties to settle on an arbiter before funding. A timeout after which an unresolved dispute can be split or refunded is an option.
 
 ### 4. Milestone titles have no length limit (low, fixed)
 `MilestoneInput.title` is an unbounded `String`, and up to 20 milestones live in one storage entry. A very large title can push the entry toward Soroban's size limits so that later writes, such as a submission, fail. Only the creating client can cause it, but the freelancer would then be affected.

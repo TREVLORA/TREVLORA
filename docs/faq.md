@@ -4,7 +4,7 @@
 The escrow contract. Neither Trevlora nor any server can move it. Funds go only to the client or the freelancer, through the rules in the [contract reference](smart-contracts.md).
 
 ## What happens if my client disappears?
-If the client set a **review period** when creating the escrow, you can claim payment for a submitted milestone once that period has passed without a response. If they set none, funds stay locked until a dispute is settled, so agree on a review period before work starts.
+If the client set a **review period** when creating the escrow, you can claim payment for a submitted milestone once that period has passed without a response. If they set none, funds stay locked until a dispute is settled, so ask the client for a review period before you start. Only the client sets it, when creating the escrow.
 
 ## What if the freelancer never delivers?
 Once a milestone's deadline passes with nothing ever submitted, the client can reclaim that milestone. Deadlines never move money by themselves, and a milestone with any submission can't be reclaimed this way.
@@ -16,7 +16,7 @@ No. Amounts, parties, deadlines and the review period are fixed at creation. To 
 Before funding, the client or the freelancer. After funding, only the freelancer, which refunds every unpaid milestone to the client. A client cannot pull funds back after the freelancer started working.
 
 ## What is the arbiter for?
-An optional neutral third party who can split a disputed milestone. Without one, a dispute ends only when one side concedes: the client pays in full, or the freelancer refunds in full.
+An optional third party who can split a disputed milestone. The client names the arbiter when creating the escrow, and the freelancer doesn't sign at that point, so a freelancer should check who the arbiter is before starting work. Without one, a dispute ends only when one side concedes: the client pays in full, or the freelancer refunds in full.
 
 ## Are my documents private?
 They are stored by the document service and are readable only by the client, freelancer and arbiter, but they are **not end-to-end encrypted**. The contract holds only SHA-256 hashes. Don't put secrets in terms or delivery notes.
