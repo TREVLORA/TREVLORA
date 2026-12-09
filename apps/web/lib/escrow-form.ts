@@ -1,7 +1,7 @@
 import { StrKey } from "@stellar/stellar-sdk";
-import { containsNul, fromBaseUnits, MAX_TERMS_BYTES, MAX_TITLE_BYTES, toBaseUnits, utf8Length } from "@trevlora/sdk";
+import { containsNul, fromBaseUnits, MAX_MILESTONES, MAX_TERMS_BYTES, MAX_TITLE_BYTES, toBaseUnits, utf8Length } from "@trevlora/sdk";
 
-export const MAX_MILESTONES = 20;
+export { MAX_MILESTONES };
 
 export interface MilestoneDraft {
   title: string;
