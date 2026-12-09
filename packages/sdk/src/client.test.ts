@@ -151,6 +151,13 @@ describe("escrowCount and listEscrows", () => {
     expect((await t.listEscrows({ party: "A" })).map((e) => e.id)).toEqual([3n, 2n, 1n]);
     expect(await t.listEscrows({ party: "Z" })).toEqual([]);
   });
+  it("reads only the given ids, newest first, without scanning", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined], 3: ["A", "B", undefined] });
+    const count = vi.spyOn(t, "escrowCount");
+    expect((await t.listEscrows({ ids: [1, 3, 3] })).map((e) => e.id)).toEqual([3n, 1n]);
+    expect(count).not.toHaveBeenCalled();
+    expect(await t.listEscrows({ ids: [] })).toEqual([]);
+  });
   it("honours the limit", async () => {
     const parties = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, ["A", "B", undefined]]));
     const t = fake(parties as any);

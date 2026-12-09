@@ -13,7 +13,7 @@ export type {
 } from "./client.js";
 export { TrevloraError, ERROR_MESSAGES, type TrevloraErrorCode } from "./errors.js";
 export { toBaseUnits, fromBaseUnits, STELLAR_DECIMALS } from "./amounts.js";
-export { fetchEscrowEvents, type EscrowCreatedData, type EscrowEvent, type EscrowEventType } from "./events.js";
+export { fetchContractEvents, fetchEscrowEvents, type ContractEventsPage, type EscrowCreatedData, type EscrowEvent, type EscrowEventType } from "./events.js";
 export { TrevloraDocs, TrevloraApiError, type EscrowDocuments, type TrevloraDocsOptions } from "./docs.js";
 export { autoApprovalAt, canClaimAutoApproval } from "./schedule.js";
 export { sha256, toHash32, contentHash, parseHash32, type ContentInput } from "./hash.js";

@@ -105,3 +105,56 @@ function cursorLedger(cursor: string): number {
     return Number.MAX_SAFE_INTEGER;
   }
 }
+
+/** One page of a contract's events, for an indexer that follows the whole contract. */
+export interface ContractEventsPage {
+  /** Escrow events, oldest first. Events whose second topic is not an escrow id (admin and allowlist events) are left out. */
+  events: EscrowEvent[];
+  /** Pass this back as `cursor` to continue after this page. */
+  cursor: string;
+  /** The newest ledger the RPC node had when it answered. */
+  latestLedger: number;
+  /** True when this page reached the newest ledger, so there is nothing more to read yet. */
+  caughtUp: boolean;
+}
+
+/**
+ * Read the next page of every escrow event the contract emitted, oldest first. Start with
+ * `{ startLedger }` (the RPC node's `oldestLedger` is the earliest possible) and then pass the
+ * returned `cursor` each time. RPC only keeps about 7 days, so a first run cannot see older events.
+ */
+export async function fetchContractEvents(
+  server: rpc.Server,
+  contractId: string,
+  from: { cursor: string } | { startLedger: number },
+  limit = 200,
+): Promise<ContractEventsPage> {
+  const filters: rpc.Api.EventFilter[] = [{ type: "contract", contractIds: [contractId] }];
+  const page = await server.getEvents({ ...from, filters, limit });
+  const events: EscrowEvent[] = [];
+  for (const e of page.events) {
+    if (e.inSuccessfulContractCall === false) continue;
+    let id: unknown;
+    try {
+      id = e.topic[1] ? scValToNative(e.topic[1]) : undefined;
+    } catch {
+      continue;
+    }
+    if (typeof id !== "bigint") continue;
+    events.push({
+      type: scValToNative(e.topic[0]) as EscrowEventType,
+      escrowId: id,
+      data: (scValToNative(e.value) ?? {}) as Record<string, unknown>,
+      ledger: e.ledger,
+      at: new Date(e.ledgerClosedAt),
+      txHash: e.txHash,
+      id: e.id,
+    });
+  }
+  return {
+    events,
+    cursor: page.cursor,
+    latestLedger: page.latestLedger,
+    caughtUp: page.events.length < limit && cursorLedger(page.cursor) >= page.latestLedger,
+  };
+}

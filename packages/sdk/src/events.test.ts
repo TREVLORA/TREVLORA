@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { nativeToScVal, type rpc } from "@stellar/stellar-sdk";
-import { fetchEscrowEvents, type EscrowCreatedData } from "./events.js";
+import { fetchContractEvents, fetchEscrowEvents, type EscrowCreatedData } from "./events.js";
 
 const sym = (s: string) => nativeToScVal(s, { type: "symbol" });
 
@@ -132,5 +132,34 @@ describe("fetchEscrowEvents", () => {
     expect(filter.contractIds).toEqual(["CABC"]);
     expect(filter.topics[0][0]).toBe("*");
     expect(filter.topics[0][1]).toBe(nativeToScVal(7n, { type: "u64" }).toXDR("base64"));
+  });
+});
+
+describe("fetchContractEvents", () => {
+  it("returns escrow events with their ids, and skips events that have no escrow id", async () => {
+    const admin = { ...raw("admin_changed", 11), topic: [sym("admin_changed"), nativeToScVal("GADDRESS", { type: "string" })] };
+    const other = { ...raw("escrow_funded", 12), topic: [sym("escrow_funded"), nativeToScVal(7n, { type: "u64" })] };
+    const failed = raw("escrow_funded", 13, {}, { inSuccessfulContractCall: false });
+    const { server, getEvents } = fakeServer([
+      { events: [admin, other, failed], cursor: cursorAt(20), latestLedger: 1000 },
+    ]);
+    const page = await fetchContractEvents(server, "CONTRACT", { startLedger: 5 });
+    expect(page.events.map((e) => [e.type, e.escrowId])).toEqual([["escrow_funded", 7n]]);
+    expect(page.cursor).toBe(cursorAt(20));
+    expect(page.caughtUp).toBe(false);
+    expect(getEvents.mock.calls[0][0]).toMatchObject({ startLedger: 5, filters: [{ type: "contract", contractIds: ["CONTRACT"] }] });
+  });
+
+  it("says when it has caught up, and continues from a cursor", async () => {
+    const { server, getEvents } = fakeServer([{ events: [], cursor: cursorAt(1000), latestLedger: 1000 }]);
+    const page = await fetchContractEvents(server, "CONTRACT", { cursor: cursorAt(900) });
+    expect(page.caughtUp).toBe(true);
+    expect(getEvents.mock.calls[0][0]).toMatchObject({ cursor: cursorAt(900) });
+  });
+
+  it("is not caught up when the page is full, even at the newest ledger", async () => {
+    const full = Array.from({ length: 3 }, (_, i) => raw("escrow_funded", 900 + i));
+    const { server } = fakeServer([{ events: full, cursor: cursorAt(1000), latestLedger: 1000 }]);
+    expect((await fetchContractEvents(server, "CONTRACT", { startLedger: 1 }, 3)).caughtUp).toBe(false);
   });
 });

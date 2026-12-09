@@ -315,7 +315,7 @@ export class Trevlora {
    * small deployments; use an event indexer at scale. An escrow that cannot be
    * read is left out; use `listEscrowsReport` to learn which ones.
    */
-  async listEscrows(opts: { party?: string; limit?: number } = {}): Promise<EscrowView[]> {
+  async listEscrows(opts: { party?: string; limit?: number; ids?: number[] } = {}): Promise<EscrowView[]> {
     return (await this.listEscrowsReport(opts)).escrows;
   }
 
@@ -325,10 +325,15 @@ export class Trevlora {
    * rather than returning an empty list that looks like "no escrows".
    */
   async listEscrowsReport(
-    opts: { party?: string; limit?: number } = {},
+    opts: { party?: string; limit?: number; ids?: number[] } = {},
   ): Promise<{ escrows: EscrowView[]; skipped: number[] }> {
-    const count = await this.escrowCount();
-    const ids = Array.from({ length: count }, (_, i) => count - i);
+    // `ids` (from an indexer) means read only those, newest first, without counting or scanning.
+    let ids: number[];
+    if (opts.ids) ids = [...new Set(opts.ids)].sort((a, b) => b - a);
+    else {
+      const count = await this.escrowCount();
+      ids = Array.from({ length: count }, (_, i) => count - i);
+    }
     const escrows: EscrowView[] = [];
     const skipped: number[] = [];
     let firstError: unknown;
