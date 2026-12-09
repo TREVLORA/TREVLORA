@@ -71,3 +71,11 @@ export function draftTotal(milestones: MilestoneDraft[]): string {
   }
   return fromBaseUnits(sum);
 }
+
+/**
+ * True when nothing can ever replace an absent freelancer: no milestone has a deadline and there
+ * is no arbiter. The escrow is still valid, so this is a warning and never blocks creating it.
+ */
+export function lacksExit(d: Pick<EscrowDraft, "arbiter" | "milestones">): boolean {
+  return !d.arbiter.trim() && d.milestones.every((m) => !m.deadline);
+}

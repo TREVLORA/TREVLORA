@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
+import { draftTotal, lacksExit, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
@@ -209,6 +209,12 @@ function NewEscrowForm({ address }: { address: string }) {
           </p>
         </div>
         {show("milestones") && <p className="text-xs text-rose-600">{errors.milestones}</p>}
+        {lacksExit({ arbiter, milestones }) && (
+          <p className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+            <strong>No deadline and no arbiter.</strong> If the freelancer goes quiet after you fund this escrow, nothing lets you
+            replace them or take the money back on your own. A deadline on a milestone lets you claim a refund if nothing is ever submitted; an arbiter can settle a dispute. Consider adding one.
+          </p>
+        )}
         <ol className="space-y-3">
           {milestones.map((m, i) => (
             <li key={i} className="grid gap-3 rounded-lg border border-slate-200 p-3 sm:grid-cols-[1fr_8rem_10rem_auto] sm:items-start">

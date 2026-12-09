@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { MAX_TERMS_BYTES, MAX_TITLE_BYTES } from "@trevlora/sdk";
-import { draftTotal, MAX_MILESTONES, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
+import { draftTotal, lacksExit, MAX_MILESTONES, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
 
 const client = Keypair.random().publicKey();
 const freelancer = Keypair.random().publicKey();
@@ -93,5 +93,16 @@ describe("draftTotal", () => {
       ]),
     ).toBe("100.5");
     expect(draftTotal([])).toBe("0");
+  });
+});
+
+describe("lacksExit", () => {
+  it("is true with no deadline and no arbiter", () => {
+    expect(lacksExit(draft())).toBe(true);
+    expect(lacksExit(draft({ arbiter: "   " }))).toBe(true);
+  });
+  it("is false with an arbiter or any deadline", () => {
+    expect(lacksExit(draft({ arbiter }))).toBe(false);
+    expect(lacksExit(draft({ milestones: [{ title: "a", amount: "1", deadline: "" }, { title: "b", amount: "1", deadline: "2027-03-01" }] }))).toBe(false);
   });
 });
