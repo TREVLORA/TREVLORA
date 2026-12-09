@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canClaimAutoApproval, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
@@ -25,7 +25,9 @@ export function EscrowWorkspace() {
   const [docsState, setDocsState] = useState<DocsState>("idle");
   const [docsError, setDocsError] = useState<string | null>(null);
   const [events, setEvents] = useState<EscrowEvent[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // "missing" means the chain answered that there is no such escrow; "failed" means we couldn't ask.
+  const [error, setError] = useState<{ kind: "missing" | "failed"; text: string } | null>(null);
+  const [eventsFailed, setEventsFailed] = useState(false);
 
   const validId = /^\d+$/.test(id) && BigInt(id) > 0n;
 
@@ -42,11 +44,23 @@ export function EscrowWorkspace() {
         setEscrow(e);
         setError(null);
         return trevlora.getEvents(e.id, e.createdAt).then(
-          (ev) => !cancelled && setEvents(ev),
-          () => !cancelled && setEvents([]),
+          (ev) => {
+            if (cancelled) return;
+            setEvents(ev);
+            setEventsFailed(false);
+          },
+          () => {
+            if (cancelled) return;
+            setEvents([]);
+            setEventsFailed(true);
+          },
         );
       })
-      .catch((e) => !cancelled && setError(errorText(e)));
+      .catch((e) => {
+        if (cancelled) return;
+        const missing = e instanceof TrevloraError && e.code === "EscrowNotFound";
+        setError({ kind: missing ? "missing" : "failed", text: errorText(e) });
+      });
     return () => {
       cancelled = true;
     };
@@ -99,11 +113,22 @@ export function EscrowWorkspace() {
     escrow ? tokenSymbol(escrow.token) : "",
   );
 
-  if (!validId || error) {
+  if (validId && error?.kind === "failed" && !escrow) {
+    return (
+      <Card className="mx-auto max-w-lg py-10 text-center">
+        <h1 className="text-lg font-semibold">Couldn&apos;t load escrow #{id}</h1>
+        <p className="mt-1 text-sm text-slate-600">{error.text}</p>
+        <Button variant="secondary" className="mt-4" onClick={reload}>
+          Try again
+        </Button>
+      </Card>
+    );
+  }
+  if (!validId || error?.kind === "missing") {
     return (
       <Card className="mx-auto max-w-lg py-10 text-center">
         <h1 className="text-lg font-semibold">Escrow not found</h1>
-        <p className="mt-1 text-sm text-slate-600">{error ?? "That isn't a valid escrow number."}</p>
+        <p className="mt-1 text-sm text-slate-600">{error?.text ?? "That isn't a valid escrow number."}</p>
         <ButtonLink href="/verify" variant="secondary" className="mt-4">
           Look up another escrow
         </ButtonLink>
@@ -215,7 +240,7 @@ export function EscrowWorkspace() {
             ))}
           </section>
 
-          <History events={events} symbol={symbol} format={(n) => trevlora.format(n)} />
+          <History events={events} failed={eventsFailed} symbol={symbol} format={(n) => trevlora.format(n)} />
         </div>
 
         <aside className="min-w-0 space-y-6">
@@ -575,13 +600,17 @@ const eventLabel: Record<string, string> = {
   escrow_cancelled: "Escrow cancelled",
 };
 
-function History({ events, symbol, format }: { events: EscrowEvent[] | null; symbol: string; format: (n: bigint) => string }) {
+function History({ events, failed, symbol, format }: { events: EscrowEvent[] | null; failed: boolean; symbol: string; format: (n: bigint) => string }) {
   return (
     <Card>
       <h2 className="font-medium">On-chain history</h2>
       {events === null ? (
         <p className="mt-3 flex items-center gap-2 text-sm text-slate-500">
           <Spinner /> Reading contract events…
+        </p>
+      ) : failed ? (
+        <p role="alert" className="mt-3 text-sm text-rose-700">
+          Couldn&apos;t read the contract events just now, so this history may be missing. The balances above are still current. Reload the page to try again.
         </p>
       ) : events.length === 0 ? (
         <p className="mt-3 text-sm text-slate-500">
