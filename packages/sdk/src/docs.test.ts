@@ -96,3 +96,27 @@ describe("TrevloraDocs sign-in", () => {
     expect(TrevloraApiError).toBeDefined();
   });
 });
+
+describe("TrevloraDocs safeguards", () => {
+  it("refuses to sign a challenge for a different network than expected", async () => {
+    stubServer();
+    const sign = vi.fn();
+    const docs = new TrevloraDocs({
+      apiUrl: "https://api.test", publicKey: user.publicKey(), signTransaction: sign, networkPassphrase: Networks.PUBLIC,
+    });
+    await expect(docs.signIn()).rejects.toThrow(/different network/);
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  it("reports a request that times out as a 408", async () => {
+    vi.stubGlobal("fetch", vi.fn((_url: string, init?: RequestInit) =>
+      new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason))),
+    ));
+    const docs = new TrevloraDocs({
+      apiUrl: "https://api.test", publicKey: user.publicKey(), signTransaction: vi.fn(), timeoutMs: 20,
+    });
+    await expect(docs.getDocuments(1, { interactive: false })).rejects.toMatchObject({ name: "TrevloraApiError" });
+    // Not signed in, so use the unauthenticated path to reach fetch.
+    await expect(docs.signIn()).rejects.toMatchObject({ status: 408 });
+  });
+});

@@ -13,6 +13,13 @@ export interface TrevloraDocsOptions {
   apiUrl: string;
   publicKey: string;
   signTransaction: SignTransaction;
+  /**
+   * The network passphrase of the network you expect (for example `TESTNET.networkPassphrase`).
+   * If the API's sign-in challenge names a different one, the SDK refuses to sign it.
+   */
+  networkPassphrase?: string;
+  /** Give up on a request after this many milliseconds. Default 15000; 0 means never. */
+  timeoutMs?: number;
   /** Reuse a session across page loads, e.g. `sessionStorage`. */
   storage?: Pick<Storage, "getItem" | "setItem" | "removeItem">;
 }
@@ -48,6 +55,9 @@ export class TrevloraDocs {
     const base = this.opts.apiUrl;
     const ch = await this.fetch(`/auth/challenge?account=${this.opts.publicKey}`, { auth: false });
     const { transaction, network_passphrase } = (await ch.json()) as { transaction: string; network_passphrase: string };
+    if (this.opts.networkPassphrase && network_passphrase !== this.opts.networkPassphrase) {
+      throw new Error(`Refusing to sign: ${base} asked for a different network than this app uses`);
+    }
     // Never sign anything but a SEP-10 challenge: sequence 0, no funds at risk.
     const parsed = TransactionBuilder.fromXDR(transaction, network_passphrase) as Transaction;
     if (parsed.sequence !== "0") throw new Error(`Refusing to sign an unexpected transaction from ${base}`);
@@ -117,14 +127,24 @@ export class TrevloraDocs {
   }
 
   private async fetch(path: string, init: { method?: string; body?: unknown; auth?: boolean } = {}): Promise<Response> {
-    const res = await fetch(this.opts.apiUrl.replace(/\/$/, "") + path, {
-      method: init.method ?? "GET",
-      headers: {
-        ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
-        ...(init.auth !== false && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
-      },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-    });
+    const timeoutMs = this.opts.timeoutMs ?? 15_000;
+    let res: Response;
+    try {
+      res = await fetch(this.opts.apiUrl.replace(/\/$/, "") + path, {
+        method: init.method ?? "GET",
+        headers: {
+          ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+          ...(init.auth !== false && this.token ? { Authorization: `Bearer ${this.token}` } : {}),
+        },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+        signal: timeoutMs > 0 ? AbortSignal.timeout(timeoutMs) : undefined,
+      });
+    } catch (e) {
+      if ((e as Error)?.name === "TimeoutError") {
+        throw new TrevloraApiError(408, `The document service did not answer within ${Math.round(timeoutMs / 1000)} seconds`);
+      }
+      throw e;
+    }
     if (!res.ok) {
       const message = ((await res.json().catch(() => null)) as { error?: string } | null)?.error ?? res.statusText;
       throw new TrevloraApiError(res.status, message);
