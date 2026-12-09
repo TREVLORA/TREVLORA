@@ -42,7 +42,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | B-26 | Web | Refresh the escrow page on focus and on a timer | S | F-3 | The page refetches on focus and every 30 s while visible, and pauses during an action. An e2e test covers a change made by the other party. |
 | B-27 (done) | Web | Offer a copy of the terms at creation and a backup path | S | F-4 | After creating, the client can download the terms. The terms card explains how to recover. |
 | B-28 (done) | API, SDK, web | Allow any party to upload terms that match the on-chain hash | S | F-4 | `PUT /escrows/:id/terms` accepts the freelancer and arbiter as well, still checks the hash, and a test covers each role. [api-reference.md](api-reference.md) is updated. |
-| B-29 | Web | Clear private local data | S | F-5 | Disconnect clears the document session, a local copy is removed once its upload is confirmed, and Settings has "clear local data". |
+| B-29 (done) | Web | Clear private local data | S | F-5 | Disconnect clears the document session, a local copy is removed once its upload is confirmed, and Settings has "clear local data". |
 
 ## P2
 
