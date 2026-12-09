@@ -32,7 +32,7 @@ Produced from four read-only reviews: the [contract review](reviews/contract-rev
 | ID | Area | Title | Effort | From | Done when |
 |---|---|---|---|---|---|
 | B-02 | SDK | Make `listEscrows` survive a bad escrow | S | S-2 | A failing read is skipped and reported (`skipped: id[]`), `limit` stops reading older pages early, and the list is cached by id. |
-| B-03 | SDK, web | Handle archived ledger entries | M | S-3 | Verify what the installed stellar-sdk reports. Writes restore automatically (one extra signature, explained in the UI) or throw `EscrowArchived`. A test covers an archived escrow. |
+| B-03 (done) | SDK, web | Handle archived ledger entries | M | S-3 | Verify what the installed stellar-sdk reports. Writes restore automatically (one extra signature, explained in the UI) or throw `EscrowArchived`. A test covers an archived escrow. Not yet tried against a real archived entry on Testnet. |
 | B-04 | SDK | Read token decimals from the token contract | S | S-4 | Decimals are fetched and cached per token. A token with unreadable decimals is refused. Tests cover 6 and 7 decimals. |
 | B-05 (done) | SDK | Expose timeout, fee and retry options, and time-limit document requests | S | S-7, S-9 | Constructor options for transaction timeout, fee and attempts, RPC retry with backoff on 429, `AbortSignal` timeout in `TrevloraDocs`, and the sign-in network passphrase is compared with the SDK's own. |
 | B-07 | Web | Warn when an escrow has no deadline and no arbiter | S | C-1, F-12 | The create form explains that an absent freelancer then cannot be replaced, and suggests a deadline or an arbiter. It does not block. |
