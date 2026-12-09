@@ -14,6 +14,24 @@ export type EscrowEventType =
   | "escrow_completed"
   | "escrow_cancelled";
 
+/**
+ * The data of an `escrow_created` event. The last three fields exist only on escrows made after
+ * the contract added them, so an older escrow's event has them `undefined`.
+ */
+export interface EscrowCreatedData {
+  client: string;
+  freelancer: string;
+  token: string;
+  /** Raw base units. */
+  total_amount: bigint;
+  /** `null` or `undefined` when the escrow has no arbiter. */
+  arbiter?: string | null;
+  /** Seconds. 0 means the client's silence never triggers auto-approval. */
+  review_period?: bigint;
+  /** SHA-256 of the agreement text. */
+  terms_hash?: Uint8Array;
+}
+
 export interface EscrowEvent {
   type: EscrowEventType;
   escrowId: bigint;

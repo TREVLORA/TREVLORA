@@ -1,15 +1,25 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { nativeToScVal, type rpc } from "@stellar/stellar-sdk";
-import { fetchEscrowEvents } from "./events.js";
+import { fetchEscrowEvents, type EscrowCreatedData } from "./events.js";
 
 const sym = (s: string) => nativeToScVal(s, { type: "symbol" });
 
 /** Event data as the contract emits it: symbol keys, u32 milestone, i128 amounts. */
-const body = (data: { milestone?: number; amount?: bigint }) =>
-  nativeToScVal(data, { type: { milestone: ["symbol", "u32"], amount: ["symbol", "i128"] } });
+const body = (data: Record<string, unknown>) =>
+  nativeToScVal(data, {
+    type: {
+      milestone: ["symbol", "u32"],
+      amount: ["symbol", "i128"],
+      client: ["symbol", "string"],
+      total_amount: ["symbol", "i128"],
+      arbiter: ["symbol", "string"],
+      review_period: ["symbol", "u64"],
+      terms_hash: ["symbol", "bytes"],
+    },
+  });
 
-function raw(type: string, ledger: number, data: { milestone?: number; amount?: bigint } = {}, extra: object = {}) {
+function raw(type: string, ledger: number, data: Record<string, unknown> = {}, extra: object = {}) {
   return {
     topic: [sym(type), nativeToScVal(1n, { type: "u64" })],
     value: body(data),
@@ -42,6 +52,22 @@ describe("fetchEscrowEvents", () => {
     expect(e.ledger).toBe(500);
     expect(e.txHash).toBe("tx500");
     expect(e.at).toEqual(new Date("2027-01-10T12:00:00Z"));
+  });
+
+  it("decodes the arbiter, review period and terms hash of escrow_created", async () => {
+    const hash = new Uint8Array(32).fill(7);
+    const { server } = fakeServer([
+      {
+        events: [raw("escrow_created", 5, { client: "GC", total_amount: 100n, arbiter: "GA", review_period: 86400n, terms_hash: hash })],
+        cursor: cursorAt(1000),
+        latestLedger: 1000,
+      },
+    ]);
+    const [e] = await fetchEscrowEvents(server, "CONTRACT", 1n);
+    const d = e.data as unknown as EscrowCreatedData;
+    expect(d.arbiter).toBe("GA");
+    expect(d.review_period).toBe(86400n);
+    expect(Array.from(d.terms_hash!)).toEqual(Array.from(hash));
   });
 
   it("ignores events from failed contract calls but keeps ones without the flag", async () => {
