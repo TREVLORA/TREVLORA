@@ -43,6 +43,8 @@ export interface AppDeps {
   logger?: Logger;
   /** Serve `GET /metrics` to a caller who sends this bearer token. Unset: the endpoint doesn't exist. */
   metricsToken?: string;
+  /** The event indexer is running, so `/indexer/*` can answer. Default false: those routes return 503. */
+  indexer?: boolean;
   /** Believe X-Forwarded-For. Only enable behind a proxy that sets it. */
   trustProxy?: boolean;
 }
@@ -312,6 +314,49 @@ export function createApp(deps: AppDeps) {
           // The delivery the client is currently asked to review.
           current: ctx.escrow.milestones[r.milestone]?.submission === r.hash,
         })),
+    });
+  });
+
+  // What the indexer has stored. It is all public chain data, so no sign-in is needed.
+  const indexerOff = (c: Context<Env>) =>
+    c.json({ error: "The event indexer is not running on this server. Read from the chain instead." }, 503);
+
+  /** Escrows where `party` is the client, freelancer or arbiter, newest first. */
+  app.get("/indexer/escrows", readByIp, async (c) => {
+    if (!deps.indexer) return indexerOff(c);
+    const party = c.req.query("party") ?? "";
+    if (!StrKey.isValidEd25519PublicKey(party) && !StrKey.isValidContract(party)) {
+      return c.json({ error: "Pass party=<a Stellar address>" }, 400);
+    }
+    const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 200) || 200, 1), 500);
+    const rows = await db.query<{ escrow_id: string; client: string; freelancer: string; arbiter: string | null; status: string; updated_at: string }>(
+      `SELECT escrow_id::text, client, freelancer, arbiter, status, updated_at FROM indexed_escrows
+       WHERE contract_id = $1 AND (client = $2 OR freelancer = $2 OR arbiter = $2)
+       ORDER BY escrow_id DESC LIMIT $3`,
+      [contractId, party, limit],
+    );
+    const state = await db.query<{ ledger: string }>("SELECT ledger::text FROM indexer_state WHERE contract_id = $1", [contractId]);
+    return c.json({
+      // The newest ledger the indexer has read. Anything newer is not in this answer yet.
+      indexedLedger: state[0] ? Number(state[0].ledger) : null,
+      escrows: rows.map((r) => ({
+        id: Number(r.escrow_id), client: r.client, freelancer: r.freelancer, arbiter: r.arbiter, status: r.status, updatedAt: r.updated_at,
+      })),
+    });
+  });
+
+  /** An escrow's stored history, oldest first, including events the RPC node has already dropped. */
+  app.get("/indexer/escrows/:id/events", readByIp, async (c) => {
+    if (!deps.indexer) return indexerOff(c);
+    const id = c.req.param("id") ?? "";
+    if (!/^[1-9]\d{0,18}$/.test(id)) return c.json({ error: "Invalid escrow id" }, 400);
+    const rows = await db.query<{ event_id: string; type: string; ledger: string; at: string; tx_hash: string; data: unknown }>(
+      `SELECT event_id, type, ledger::text, at, tx_hash, data FROM indexed_events
+       WHERE contract_id = $1 AND escrow_id = $2 ORDER BY ledger, event_id`,
+      [contractId, id],
+    );
+    return c.json({
+      events: rows.map((r) => ({ id: r.event_id, type: r.type, ledger: Number(r.ledger), at: r.at, txHash: r.tx_hash, data: r.data })),
     });
   });
 
