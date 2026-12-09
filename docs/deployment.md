@@ -13,7 +13,7 @@ Deploy the API first, because the web app needs its URL.
 ## 1. Document service on Render
 
 1. Click **Deploy to Render** in the README (or New → Blueprint, pick this repository). `render.yaml` creates the web service and a PostgreSQL database and wires them together. `TOKEN_SECRET` is generated for you.
-2. When it's live, open `https://<your-service>.onrender.com/health`. It should return `{"ok":true,...}`.
+2. When it's live, open `https://<your-service>.onrender.com/ready`. It should return `{"ok":true,"database":true,"rpc":true}`. Render uses this address as its health check, so if the Stellar RPC node is unreachable, the service is reported unhealthy. `/health` only says the process is running.
 3. Leave `ALLOWED_ORIGINS` empty for now. You'll set it in step 3.
 
 **Other hosts:** build the image from the repository root and run it with `DATABASE_URL` and `TOKEN_SECRET` set.

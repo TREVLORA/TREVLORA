@@ -31,7 +31,8 @@ The service never holds keys and can't move funds. If it goes down or is wiped, 
 | PUT | `/escrows/:id/terms` `{ content }` | client |
 | PUT | `/escrows/:id/milestones/:i/delivery` `{ content }` | freelancer |
 | GET | `/escrows/:id/documents` | any party |
-| GET | `/health` | anyone |
+| GET | `/health` | anyone. Liveness: the process is up |
+| GET | `/ready` | anyone. Readiness: the database and the RPC node answer, else `503` |
 
 Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, deliveries 10 KB. Use [`TrevloraDocs`](../../packages/sdk/src/docs.ts) from `@trevlora/sdk` instead of calling these by hand.
 
@@ -55,6 +56,7 @@ Authenticated routes need `Authorization: Bearer <token>`. Limits: terms 50 KB, 
 | `READ_RATE_LIMIT` | `60` | Document reads per wallet per window (`0` = off) |
 | `READ_IP_RATE_LIMIT` | `300` | Document reads per IP per window, across wallets (`0` = off) |
 | `ESCROW_CACHE_MS` | `5000` | How long an escrow read from the chain is reused when showing documents (`0` = off). Uploads always read fresh |
+| `RPC_TIMEOUT_MS` | `8000` | How long to wait for the Stellar RPC node before answering `503` with `Retry-After` (`0` = no limit) |
 | `RATE_LIMIT_WINDOW` | `60` | Window length in seconds |
 | `TRUST_PROXY` | `false` | Read the client IP from `X-Forwarded-For`. Enable only behind a proxy that appends to it, or callers can spoof it. The last entry is the one used |
 
