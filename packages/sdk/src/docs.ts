@@ -88,7 +88,7 @@ export class TrevloraDocs {
     this.opts.storage?.removeItem(this.storageKey);
   }
 
-  /** Client only. `content` must be exactly the text whose hash was passed to `createEscrow`. */
+  /** Any party (client, freelancer or arbiter). `content` must be exactly the text whose hash was passed to `createEscrow`. */
   async uploadTerms(escrowId: bigint | number, content: string): Promise<void> {
     await this.authed(`/escrows/${escrowId}/terms`, { method: "PUT", body: { content } });
   }
