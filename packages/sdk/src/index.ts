@@ -25,6 +25,7 @@ export {
   explorerTxUrl,
   explorerContractUrl,
   type NetworkConfig,
+  resolveNetwork,
 } from "./networks.js";
 /** Low-level generated contract client and types. */
 export {

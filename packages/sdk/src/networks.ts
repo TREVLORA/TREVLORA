@@ -38,3 +38,16 @@ export function explorerTxUrl(network: NetworkConfig, txHash: string): string | 
 export function explorerContractUrl(network: NetworkConfig, contractId: string): string | undefined {
   return network.explorerUrl ? `${network.explorerUrl}/contract/${contractId}` : undefined;
 }
+
+/**
+ * Pick a network by name, with an optional RPC address (for a provider other than the default).
+ * Throws on an unknown name, so a typo in a setting stops startup instead of quietly using Testnet.
+ */
+export function resolveNetwork(name = "testnet", rpcUrl?: string): NetworkConfig {
+  const key = name.trim().toLowerCase();
+  const base = key === "testnet" ? TESTNET : key === "mainnet" ? MAINNET : undefined;
+  if (!base) throw new Error(`Unknown network "${name}". Use "testnet" or "mainnet".`);
+  if (!rpcUrl) return base;
+  if (!/^https?:\/\//.test(rpcUrl)) throw new Error(`RPC URL must start with http:// or https://, got "${rpcUrl}"`);
+  return { ...base, rpcUrl };
+}
