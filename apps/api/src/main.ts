@@ -3,16 +3,20 @@ import { createApp } from "./app.js";
 import { sdkChainReader, verifyContract } from "./chain.js";
 import { loadConfig } from "./config.js";
 import { openDb } from "./db.js";
+import { jsonLogger } from "./observe.js";
 import { schedulePurge } from "./retention.js";
 
 const cfg = loadConfig();
+const log = jsonLogger();
 const db = await openDb(cfg.databaseUrl, cfg.pool);
-schedulePurge(db, cfg.retentionDays, (m) => console.log(m));
+schedulePurge(db, cfg.retentionDays, (m) => log("info", m));
 const chain = sdkChainReader(cfg.contractId, cfg.network, { timeoutMs: cfg.rpcTimeoutMs });
 await verifyContract(chain, cfg.contractId, cfg.network.name);
 const app = createApp({
   db,
   chain,
+  logger: log,
+  metricsToken: cfg.metricsToken,
   auth: cfg.auth,
   contractId: cfg.contractId,
   allowedOrigins: cfg.allowedOrigins,
@@ -25,9 +29,9 @@ const app = createApp({
 });
 
 const server = serve({ fetch: app.fetch, port: cfg.port }, (info) => {
-  console.log(`Trevlora API on http://localhost:${info.port} · ${cfg.network.name} · contract ${cfg.contractId}`);
-  if (!cfg.databaseUrl) console.log("No DATABASE_URL: using in-memory PGlite. Data is lost on restart.");
-  if (cfg.ephemeralSecrets) console.log("No TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
+  log("info", "started", { port: info.port, network: cfg.network.name, contract: cfg.contractId });
+  if (!cfg.databaseUrl) log("warn", "No DATABASE_URL: using in-memory PGlite. Data is lost on restart.");
+  if (cfg.ephemeralSecrets) log("warn", "No TOKEN_SECRET: using ephemeral keys. Sessions reset on restart.");
 });
 
 /** How long to let in-flight requests finish after a stop signal before giving up. */

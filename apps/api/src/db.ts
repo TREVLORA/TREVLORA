@@ -1,6 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { migrate, MIGRATIONS } from "./migrations.js";
+import { jsonLogger } from "./observe.js";
 
 /** Minimal query interface shared by PostgreSQL (production) and PGlite (dev/tests). */
 export interface Db {
@@ -36,7 +37,7 @@ export const DEFAULT_POOL: PoolSettings = {
 export function createPool(
   connectionString: string,
   settings: PoolSettings = DEFAULT_POOL,
-  log: (message: string, err: unknown) => void = (m, e) => console.error(m, e),
+  log: (message: string, err: unknown) => void = (m, e) => jsonLogger()("error", m, { error: (e as Error)?.message ?? String(e) }),
 ): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
@@ -76,6 +77,6 @@ export async function openDbWithoutMigrating(databaseUrl?: string, settings: Poo
 /** Connect and bring the schema up to date. See migrations.ts, and `pnpm migrate` to inspect it. */
 export async function openDb(databaseUrl?: string, settings: PoolSettings = DEFAULT_POOL): Promise<Db> {
   const db = await openDbWithoutMigrating(databaseUrl, settings);
-  await migrate(db, MIGRATIONS, (m) => console.log(m));
+  await migrate(db, MIGRATIONS, (m) => jsonLogger()("info", m));
   return db;
 }

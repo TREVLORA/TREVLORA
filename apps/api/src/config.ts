@@ -66,6 +66,8 @@ export function loadConfig(env = process.env) {
     escrowCacheMs: whole(env, "ESCROW_CACHE_MS", 5000),
     rpcTimeoutMs: whole(env, "RPC_TIMEOUT_MS", 8000),
     // How long stored terms and deliveries are kept. 0 keeps them until their author deletes them.
+    // Bearer token for GET /metrics. Without it the endpoint is not served.
+    metricsToken: env.METRICS_TOKEN || undefined,
     retentionDays: whole(env, "RETENTION_DAYS", 730),
     trustProxy: env.TRUST_PROXY === "true",
     port: whole(env, "PORT", 8787),

@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
 import { bodyLimit } from "hono/body-limit";
@@ -9,6 +10,7 @@ import { cacheEscrows, ChainUnavailableError, withTimeout, type ChainReader } fr
 import type { Db } from "./db.js";
 import { StrKey } from "@stellar/stellar-sdk";
 import { clientIp, createLimiter, rateLimit, type RateLimit } from "./ratelimit.js";
+import { Metrics, observe, silentLogger, type Logger } from "./observe.js";
 
 // Shared with the web app, so the form can refuse text the service would reject.
 export { MAX_TERMS_BYTES, MAX_DELIVERY_BYTES };
@@ -37,16 +39,24 @@ export interface AppDeps {
   escrowCacheMs?: number;
   /** How long `/ready` waits for the database and the RPC node, in ms. Default 3000. */
   readyTimeoutMs?: number;
+  /** Where to write structured logs. Default: nowhere. */
+  logger?: Logger;
+  /** Serve `GET /metrics` to a caller who sends this bearer token. Unset: the endpoint doesn't exist. */
+  metricsToken?: string;
   /** Believe X-Forwarded-For. Only enable behind a proxy that sets it. */
   trustProxy?: boolean;
 }
 
-type Env = { Variables: { account: string; session: string } };
+type Env = { Variables: { account: string; session: string; requestId: string } };
 
 export function createApp(deps: AppDeps) {
   const { db, chain, auth, contractId } = deps;
   const app = new Hono<Env>();
 
+  const logger = deps.logger ?? silentLogger;
+  const metrics = new Metrics();
+  // First, so the id and the timer cover everything below, including rate-limited and failed requests.
+  app.use("*", observe(logger, metrics));
   app.use("*", secureHeaders());
   app.use(
     "*",
@@ -56,7 +66,8 @@ export function createApp(deps: AppDeps) {
     "*",
     cors({
       origin: (origin) => (deps.allowedOrigins.includes("*") || deps.allowedOrigins.includes(origin) ? origin : null),
-      allowHeaders: ["Authorization", "Content-Type"],
+      allowHeaders: ["Authorization", "Content-Type", "X-Request-Id"],
+      exposeHeaders: ["X-Request-Id", "Retry-After"],
       allowMethods: ["GET", "PUT", "POST", "DELETE", "OPTIONS"],
     }),
   );
@@ -72,21 +83,36 @@ export function createApp(deps: AppDeps) {
   const byIp = rateLimit(
     createLimiter(deps.authLimit ?? { limit: 30, windowMs: 60_000 }),
     (c) => clientIp(c, deps.trustProxy ?? false),
+    () => metrics.rateLimitHit("auth"),
   );
   const byWallet = rateLimit(
     createLimiter(deps.uploadLimit ?? { limit: 20, windowMs: 60_000 }),
     (c) => (c as Context<Env>).get("account"),
+    () => metrics.rateLimitHit("upload"),
   );
 
   const readByWallet = rateLimit(
     createLimiter(deps.readLimit ?? { limit: 60, windowMs: 60_000 }),
     (c) => (c as Context<Env>).get("account"),
+    () => metrics.rateLimitHit("read_wallet"),
   );
   const readByIp = rateLimit(
     createLimiter(deps.readIpLimit ?? { limit: 300, windowMs: 60_000 }),
     (c) => clientIp(c, deps.trustProxy ?? false),
+    () => metrics.rateLimitHit("read_ip"),
   );
   const escrows = cacheEscrows(chain, { ttlMs: deps.escrowCacheMs ?? 5000 });
+
+  // Counters for a monitoring system. Off unless a token is configured, since it describes traffic.
+  if (deps.metricsToken) {
+    const want = Buffer.from(`Bearer ${deps.metricsToken}`);
+    app.get("/metrics", (c) => {
+      const got = Buffer.from(c.req.header("Authorization") ?? "");
+      if (got.length !== want.length || !timingSafeEqual(got, want)) return c.json({ error: "Unauthorized" }, 401);
+      c.header("Content-Type", "text/plain; version=0.0.4");
+      return c.body(metrics.render());
+    });
+  }
 
   // Liveness: the process is up. It never touches the database or the chain.
   app.get("/health", (c) => c.json({ ok: true, contractId }));
@@ -299,7 +325,7 @@ export function createApp(deps: AppDeps) {
     if ((e as { code?: string } | null)?.code === "EscrowArchived") {
       return c.json({ error: "This escrow's data has expired on the network. A party needs to restore it in the app first." }, 409);
     }
-    console.error(e);
+    logger("error", "unhandled error", { requestId: c.get("requestId"), error: (e as Error)?.message ?? String(e), stack: (e as Error)?.stack });
     return c.json({ error: "Internal error" }, 500);
   });
 

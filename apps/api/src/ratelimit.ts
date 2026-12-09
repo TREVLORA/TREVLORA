@@ -55,10 +55,12 @@ export function clientIp(c: Context, trustProxy: boolean): string {
 export function rateLimit(
   check: ReturnType<typeof createLimiter>,
   keyOf: (c: Context) => string,
+  onLimited: () => void = () => {},
 ): MiddlewareHandler {
   return async (c, next) => {
     const result = check(keyOf(c));
     if (!result.ok) {
+      onLimited();
       c.header("Retry-After", String(result.retryAfter));
       return c.json({ error: "Too many requests. Try again later." }, 429);
     }
