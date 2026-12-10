@@ -755,6 +755,7 @@ function MilestoneRow({
 }
 
 function VerifyBox({ escrow }: { escrow: EscrowView }) {
+  const docKey = useDocKeyContext();
   const [text, setText] = useState("");
   const [result, setResult] = useState<string | null>(null);
   // Only mounted client-side after the escrow loads, so localStorage is available.
@@ -767,7 +768,11 @@ function VerifyBox({ escrow }: { escrow: EscrowView }) {
     if (h === escrow.termsHash) return setResult("✓ Matches the terms recorded for this escrow.");
     const m = escrow.milestones.find((x) => x.submission === h);
     if (m) return setResult(`✓ Matches the delivery for "${m.title}".`);
-    setResult("✗ No match. The text must be exactly the same, including spaces and line breaks.");
+    setResult(
+      docKey.key
+        ? "✗ No match. This escrow's documents are encrypted, so the fingerprint is of the encrypted text, not of what you read. Paste the encrypted text (starting trvenc1.), or rely on the check shown with each document above."
+        : "✗ No match. The text must be exactly the same, including spaces and line breaks.",
+    );
   }
 
   return (
