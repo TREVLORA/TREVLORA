@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { draftTotal, lacksExit, MAX_APPROVERS, MAX_MILESTONES, parseApprovers, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
+import { encryptDocument, generateDocumentKey } from "@trevlora/sdk";
+import { saveDocKey } from "@/lib/doc-keys";
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
@@ -44,6 +46,9 @@ function NewEscrowForm({ address }: { address: string }) {
   const [freelancer, setFreelancer] = useState("");
   const [token, setToken] = useState(TOKENS[1].id);
   const [arbiter, setArbiter] = useState("");
+  const [encrypt, setEncrypt] = useState(false);
+  // What was actually sent for this escrow: the text that is stored (encrypted or not) and its key. Kept so a retry reuses it.
+  const prepared = useRef<{ stored: string; key: string | null } | null>(null);
   const [approvers, setApprovers] = useState("");
   const [threshold, setThreshold] = useState("2");
   // Set once the escrow exists on-chain, so a failed approvers step is retried without creating a second escrow.
@@ -67,10 +72,10 @@ function NewEscrowForm({ address }: { address: string }) {
   const errors = useMemo(
     () =>
       validateEscrowDraft(
-        { client: address, freelancer, arbiter, approvers, threshold, terms, milestones },
+        { client: address, freelancer, arbiter, approvers, threshold, encrypt, terms, milestones },
         new Date().toISOString().slice(0, 10),
       ),
-    [freelancer, arbiter, approvers, threshold, terms, milestones, address],
+    [freelancer, arbiter, approvers, threshold, encrypt, terms, milestones, address],
   );
   const total = useMemo(() => draftTotal(milestones), [milestones]);
   const approverList = useMemo(() => parseApprovers(approvers), [approvers]);
@@ -87,10 +92,15 @@ function NewEscrowForm({ address }: { address: string }) {
 
   /** After the escrow exists on-chain: keep the terms, store them for the other parties, and open it. */
   async function finish(id: bigint) {
+    const { stored, key } = prepared.current ?? { stored: terms, key: null };
+    // The key exists only here until it is saved. Without it nobody could read the terms, so save it first.
+    if (key && !saveDocKey(id, key)) {
+      toast({ kind: "error", message: "Your browser wouldn't save the escrow's document key. Copy it from the escrow page right away, or the encrypted terms can't be read later." });
+    }
     // Keep a local copy first, so the upload can be retried from the escrow page.
-    localStorage.setItem(termsKey(id), terms);
+    localStorage.setItem(termsKey(id), stored);
     try {
-      await docs?.uploadTerms(id, terms);
+      await docs?.uploadTerms(id, stored);
       // The service now holds it (it only accepts text matching the fingerprint), so don't keep a second copy here.
       if (docs) localStorage.removeItem(termsKey(id));
     } catch (e) {
@@ -140,13 +150,19 @@ function NewEscrowForm({ address }: { address: string }) {
         leaving = await afterCreate(createdId);
         return;
       }
+      // Prepared fresh for every attempt, so edits are never ignored. Once the escrow exists the earlier
+      // preparation stays, because its fingerprint is what the escrow was made from.
+      {
+        const key = encrypt ? generateDocumentKey() : null;
+        prepared.current = { stored: key ? await encryptDocument(key, "terms", terms) : terms, key };
+      }
       const created = await run("create", "Escrow created. Fund it to start the work.", () =>
         trevlora.createEscrow({
           freelancer: freelancer.trim(),
           token,
           arbiter: arbiter.trim() || undefined,
           reviewPeriod: Number(reviewDays) * 86_400,
-          terms,
+          terms: prepared.current!.stored,
           milestones: milestones.map((m) => ({
             title: m.title.trim(),
             amount: m.amount,
@@ -244,6 +260,15 @@ function NewEscrowForm({ address }: { address: string }) {
             <option value="30">30 days</option>
           </Select>
         </Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" checked={encrypt} disabled={createdId !== null} onChange={(e) => setEncrypt(e.target.checked)} className="mt-1" />
+          <span>
+            <strong>Encrypt the terms and deliveries end to end.</strong>{" "}
+            <span className="text-slate-600">
+              They are encrypted in your browser, so the document service only ever holds scrambled text. You get a link that carries the key and send it to the freelancer, and to any arbiter or approver. Anyone with the key can read everything in this escrow, and if the key is lost the documents can&apos;t be recovered. Your own copy lives in this browser, so keep the link somewhere safe.
+            </span>
+          </span>
+        </label>
         <Field
           label="Terms of the work"
           error={show("terms")}
