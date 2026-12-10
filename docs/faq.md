@@ -25,7 +25,7 @@ Before funding, the client or the freelancer. After funding, only the freelancer
 An optional third party who can split a disputed milestone. The client names the arbiter when creating the escrow, and the freelancer doesn't sign at that point, so a freelancer should check who the arbiter is before starting work. Without one, a dispute ends only when one side concedes: the client pays in full, or the freelancer refunds in full.
 
 ## Are my documents private?
-They are stored by the document service and are readable only by the client, freelancer and arbiter, but they are **not end-to-end encrypted**. The contract holds only SHA-256 hashes. Don't put secrets in terms or delivery notes.
+They are stored by the document service and are readable only by the client, freelancer and arbiter, but by default they are **not end-to-end encrypted**, so the service can read them. The contract holds only SHA-256 hashes. For sensitive work, choose **Encrypt the terms and deliveries end to end** when you create the escrow: then the service only holds encrypted text. See [encryption](encryption.md) for what that does and doesn't cover, including that a lost key can't be recovered.
 
 ## Which tokens work?
 Tokens on the admin's allowlist. On Testnet that includes native XLM and test USDC. Tokens that take a fee on transfer are rejected, because the escrow could not guarantee the amounts.
