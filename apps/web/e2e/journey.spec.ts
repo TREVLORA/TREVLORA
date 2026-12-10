@@ -142,3 +142,25 @@ test("a dispute freezes a milestone until the client concedes", async () => {
   await expect(A.getByText("Settled").first()).toBeVisible(LONG);
   await expect(A.getByText("In progress").first()).toBeVisible(LONG);
 });
+
+test("the client's open page picks up the freelancer's delivery without a reload", async () => {
+  const refreshClient = newAccount();
+  const refreshFreelancer = newAccount();
+  await Promise.all([refreshClient, refreshFreelancer].map(fundWithFriendbot));
+
+  const A = await person(refreshClient);
+  const url = await createAndFund(A, refreshFreelancer);
+  await expect(A.getByText("Awaiting review")).toHaveCount(0);
+
+  const B = await person(refreshFreelancer);
+  await B.goto(url);
+  await B.getByRole("button", { name: "Sign in to view" }).click();
+  await expect(B.getByText("Build a 3-page website.")).toBeVisible(LONG);
+  await B.getByPlaceholder("https://…").first().fill(LINK);
+  await B.getByRole("button", { name: "Submit delivery" }).first().click();
+  await expect(B.getByText("Awaiting review")).toBeVisible(LONG);
+
+  // A never reloads. Coming back to the tab (a focus event) makes the page refetch the escrow.
+  await A.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(A.getByText("Awaiting review")).toBeVisible(LONG);
+});
