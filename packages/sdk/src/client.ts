@@ -141,6 +141,9 @@ export interface TxResult<T = void> {
  * await trevlora.fundEscrow(id);
  * ```
  */
+/** How long a list keeps an escrow it has read, in milliseconds. */
+export const LIST_CACHE_MS = 15_000;
+
 export class Trevlora {
   readonly network: NetworkConfig;
   readonly contract: EscrowContract;
@@ -153,6 +156,8 @@ export class Trevlora {
   readonly rpc: rpc.Server;
   private readonly decimalsOverride?: number;
   private readonly decimalsByToken = new Map<string, number>();
+  /** Escrows read by `listEscrowsReport`, by id, so repeating a list does not re-read every one. */
+  private readonly listCache = new Map<number, { view: EscrowView; at: number }>();
   private readonly publicKey?: string;
 
   constructor(opts: TrevloraOptions) {
@@ -340,7 +345,7 @@ export class Trevlora {
    * small deployments; use an event indexer at scale. An escrow that cannot be
    * read is left out; use `listEscrowsReport` to learn which ones.
    */
-  async listEscrows(opts: { party?: string; limit?: number; ids?: number[] } = {}): Promise<EscrowView[]> {
+  async listEscrows(opts: { party?: string; limit?: number; ids?: number[]; fresh?: boolean } = {}): Promise<EscrowView[]> {
     return (await this.listEscrowsReport(opts)).escrows;
   }
 
@@ -350,7 +355,7 @@ export class Trevlora {
    * rather than returning an empty list that looks like "no escrows".
    */
   async listEscrowsReport(
-    opts: { party?: string; limit?: number; ids?: number[] } = {},
+    opts: { party?: string; limit?: number; ids?: number[]; fresh?: boolean } = {},
   ): Promise<{ escrows: EscrowView[]; skipped: number[] }> {
     // `ids` (from an indexer) means read only those, newest first, without counting or scanning.
     let ids: number[];
@@ -366,7 +371,7 @@ export class Trevlora {
     const batch = 8;
     for (let i = 0; i < ids.length; i += batch) {
       const chunk = ids.slice(i, i + batch);
-      const page = await Promise.allSettled(chunk.map((id) => this.getEscrow(id)));
+      const page = await Promise.allSettled(chunk.map((id) => this.listRead(id, opts.fresh)));
       page.forEach((r, k) => {
         if (r.status === "rejected") {
           skipped.push(chunk[k]);
@@ -384,6 +389,19 @@ export class Trevlora {
     }
     if (ids.length > 0 && read === 0) throw firstError;
     return { escrows, skipped };
+  }
+
+  /**
+   * One escrow for a list. Reads are kept for `LIST_CACHE_MS` by id, and dropped whenever this
+   * client sends a transaction, so a list never shows a state older than a few seconds that this
+   * client could have changed. `fresh` skips the cache.
+   */
+  private async listRead(id: number, fresh?: boolean): Promise<EscrowView> {
+    const hit = this.listCache.get(id);
+    if (!fresh && hit && Date.now() - hit.at < LIST_CACHE_MS) return hit.view;
+    const view = await this.getEscrow(id);
+    this.listCache.set(id, { view, at: Date.now() });
+    return view;
   }
 
   /** On-chain history of an escrow, oldest first (limited by RPC retention). */
@@ -536,6 +554,7 @@ export class Trevlora {
     }
     const result = sent.result;
     if (result.isErr()) throw this.toError(result.unwrapErr());
+    this.listCache.clear();
     return {
       value: result.unwrap(),
       txHash,

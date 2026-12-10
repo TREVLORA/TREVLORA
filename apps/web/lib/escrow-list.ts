@@ -1,7 +1,7 @@
 import type { EscrowView, IndexedEscrow } from "@trevlora/sdk";
 
 interface Reader {
-  listEscrowsReport(opts: { party?: string; ids?: number[] }): Promise<{ escrows: EscrowView[]; skipped: number[] }>;
+  listEscrowsReport(opts: { party?: string; ids?: number[]; fresh?: boolean }): Promise<{ escrows: EscrowView[]; skipped: number[] }>;
   escrowCount(): Promise<number>;
 }
 interface Indexer {
@@ -28,12 +28,12 @@ export async function loadEscrowList(
         // Read those straight from the chain, so a new escrow shows up at once.
         const count = await chain.escrowCount();
         const recent = Array.from({ length: Math.max(0, count - newestIndexedId) }, (_, i) => newestIndexedId + 1 + i);
-        const report = await chain.listEscrowsReport({ party, ids: [...escrows.map((e) => e.id), ...recent] });
+        const report = await chain.listEscrowsReport({ party, fresh: true, ids: [...escrows.map((e) => e.id), ...recent] });
         return { ...report, source: "indexer" };
       }
     } catch {
       // Fall through to the chain scan. The index is a shortcut, never a requirement.
     }
   }
-  return { ...(await chain.listEscrowsReport({ party })), source: "chain" };
+  return { ...(await chain.listEscrowsReport({ party, fresh: true })), source: "chain" };
 }

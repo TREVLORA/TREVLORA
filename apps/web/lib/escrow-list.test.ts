@@ -12,7 +12,7 @@ describe("loadEscrowList", () => {
   it("reads only the indexed ids from the chain", async () => {
     const chain = reader(4);
     const out = await loadEscrowList(chain, indexed([4, 2]), "GA");
-    expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA", ids: [4, 2] });
+    expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA", fresh: true, ids: [4, 2] });
     expect(out.source).toBe("indexer");
     expect(out.escrows.map((e) => e.id)).toEqual([4n, 2n]);
   });
@@ -20,7 +20,7 @@ describe("loadEscrowList", () => {
   it("also reads escrows newer than anything the indexer has seen", async () => {
     const chain = reader(7);
     await loadEscrowList(chain, indexed([4, 2], 5, 5), "GA");
-    expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA", ids: [4, 2, 6, 7] });
+    expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA", fresh: true, ids: [4, 2, 6, 7] });
   });
 
   it("trusts an empty answer from an indexer that has read the chain", async () => {
@@ -38,7 +38,7 @@ describe("loadEscrowList", () => {
     ]) {
       const chain = reader();
       const out = await loadEscrowList(chain, docs, "GA");
-      expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA" });
+      expect(chain.listEscrowsReport).toHaveBeenCalledWith({ party: "GA", fresh: true });
       expect(out.source).toBe("chain");
     }
   });

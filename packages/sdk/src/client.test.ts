@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { Buffer } from "buffer";
 import { AssembledTransaction, SentTransaction } from "@stellar/stellar-sdk/contract";
 import { ERROR_MESSAGES, Trevlora, TrevloraError } from "./index.js";
-import { errorMessage } from "./client.js";
+import { errorMessage, LIST_CACHE_MS } from "./client.js";
 import { EscrowStatus, MilestoneStatus } from "./generated.js";
 
 const CONTRACT = "CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE";
@@ -163,6 +163,40 @@ describe("escrowCount and listEscrows", () => {
     const t = fake(parties as any);
     const out = await t.listEscrows({ limit: 3 });
     expect(out.map((e) => e.id)).toEqual([20n, 19n, 18n]);
+  });
+  it("keeps each escrow it read for a few seconds, and `fresh` reads again", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined] });
+    const read = t.getEscrow as any;
+    await t.listEscrows();
+    await t.listEscrows();
+    expect(read).toHaveBeenCalledTimes(2);
+    await t.listEscrows({ fresh: true });
+    expect(read).toHaveBeenCalledTimes(4);
+  });
+  it("reads again once the cached escrows are old", async () => {
+    const t = fake({ 1: ["A", "B", undefined] });
+    const now = vi.spyOn(Date, "now");
+    now.mockReturnValue(1_000);
+    await t.listEscrows();
+    now.mockReturnValue(1_000 + LIST_CACHE_MS - 1);
+    await t.listEscrows();
+    expect(t.getEscrow).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(1_000 + LIST_CACHE_MS);
+    await t.listEscrows();
+    expect(t.getEscrow).toHaveBeenCalledTimes(2);
+    now.mockRestore();
+  });
+  it("does not cache an escrow that failed to read", async () => {
+    const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined] });
+    const real = (t.getEscrow as any).getMockImplementation();
+    let broken = true;
+    vi.spyOn(t, "getEscrow").mockImplementation(async (id) => {
+      if (Number(id) === 2 && broken) throw new Error("bad entry");
+      return real(id);
+    });
+    expect((await t.listEscrowsReport()).skipped).toEqual([2]);
+    broken = false;
+    expect((await t.listEscrowsReport()).skipped).toEqual([]);
   });
   it("skips an escrow that cannot be read and reports it", async () => {
     const t = fake({ 1: ["A", "B", undefined], 2: ["A", "B", undefined], 3: ["A", "B", undefined] });
