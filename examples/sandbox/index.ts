@@ -19,7 +19,7 @@ import { Asset, Keypair } from "@stellar/stellar-sdk";
 import { basicNodeSigner } from "@stellar/stellar-sdk/contract";
 import { Trevlora, TESTNET } from "@trevlora/sdk";
 
-const contractId = process.env.TREVLORA_CONTRACT_ID ?? "CDCBCV3WNTF24QF35QAKP4DICSY2DB54TVJ2HKZX3IZL36LDAOV5ZCFN";
+const contractId = process.env.TREVLORA_CONTRACT_ID ?? "CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL";
 const token = Asset.native().contractId(TESTNET.networkPassphrase);
 
 async function account(label: string): Promise<Keypair> {

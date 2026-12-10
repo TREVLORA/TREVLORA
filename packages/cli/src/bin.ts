@@ -2,7 +2,7 @@
 import { Trevlora } from "@trevlora/sdk";
 import { run, UsageError } from "./cli.js";
 
-const DEFAULT_CONTRACT = "CDCBCV3WNTF24QF35QAKP4DICSY2DB54TVJ2HKZX3IZL36LDAOV5ZCFN";
+const DEFAULT_CONTRACT = "CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL";
 
 const argv = process.argv.slice(2);
 const flag = argv.indexOf("--contract");
