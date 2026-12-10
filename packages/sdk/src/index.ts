@@ -46,3 +46,4 @@ export {
 } from "./generated.js";
 export { RECIPIENT_MESSAGES, type RecipientCheck, type RecipientProblem } from "./recipient.js";
 export { validateCreateEscrow, type CreateEscrowInput } from "./validate.js";
+export { ENVELOPE_PREFIX, DecryptionError, decryptDocument, encryptDocument, encryptedSize, generateDocumentKey, isDocumentKey, isEncrypted, maxPlaintextBytes, type DocumentKind } from "./crypto.js";
