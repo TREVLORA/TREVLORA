@@ -45,10 +45,10 @@ async function makeEscrow(): Promise<EscrowView> {
     remainingAmount: "300",
     status: "Funded",
     createdAt: new Date(),
-    lastActivity: new Date(),
+    lastActivity: new Date(), approvers: [], approvalThreshold: 1,
     milestones: [
-      { index: 0, title: "Design", amount: "100", deadline: null, status: "Submitted", submission: await hex(DELIVERY), submittedAt: new Date(), disputedBy: null, disputedAt: null },
-      { index: 1, title: "Build", amount: "200", deadline: null, status: "Pending", submission: null, submittedAt: null, disputedBy: null, disputedAt: null },
+      { index: 0, title: "Design", amount: "100", deadline: null, status: "Submitted", submission: await hex(DELIVERY), submittedAt: new Date(), disputedBy: null, disputedAt: null, approvals: [] },
+      { index: 1, title: "Build", amount: "200", deadline: null, status: "Pending", submission: null, submittedAt: null, disputedBy: null, disputedAt: null, approvals: [] },
     ],
   };
 }

@@ -21,6 +21,8 @@ export type TrevloraErrorCode =
   | "NoPendingAdmin"
   | "InactivityPeriodNotElapsed"
   | "DisputeTimeoutNotElapsed"
+  | "InvalidApprovers"
+  | "AlreadyApproved"
   | "TransactionFailed"
   | "TokenDecimalsUnreadable"
   | "EscrowArchived"
@@ -75,6 +77,8 @@ export const ERROR_MESSAGES: Record<TrevloraErrorCode, string> = {
   NoPendingAdmin: "No admin handover is waiting to be accepted.",
   InactivityPeriodNotElapsed: "The freelancer has been active within the last 30 days, so this milestone cannot be taken back yet.",
   DisputeTimeoutNotElapsed: "This dispute is less than 14 days old. Until then the parties or the arbiter can resolve it.",
+  InvalidApprovers: "The approvers are not valid. Use at most 5 different accounts that are not the client, the freelancer or the arbiter, and a number of approvals between 1 and the number of approvers plus one.",
+  AlreadyApproved: "This account has already approved the current delivery.",
   TransactionFailed: "The transaction failed.",
   TermsTooLarge: "The agreement text is too long for the document service to store. It would be recorded on-chain and then could never be shared, so it is refused.",
   InvalidTerms: "The agreement text contains a NUL character (U+0000), which the document service cannot store.",

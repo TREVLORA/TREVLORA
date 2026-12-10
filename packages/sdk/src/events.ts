@@ -4,6 +4,8 @@ import { nativeToScVal, rpc, scValToNative } from "@stellar/stellar-sdk";
 export type EscrowEventType =
   | "escrow_created"
   | "escrow_funded"
+  | "approvers_set"
+  | "approval_recorded"
   | "milestone_submitted"
   | "submission_rejected"
   | "milestone_auto_approved"

@@ -5,12 +5,12 @@ import { EscrowStatusBadge, MilestoneList, MilestoneStatusBadge, WalletButton, e
 
 const m = (over: Partial<MilestoneView> = {}): MilestoneView => ({
   index: 0, title: "Design", amount: "100", deadline: null, status: "Pending",
-  submission: null, submittedAt: null, disputedBy: null, disputedAt: null, ...over,
+  submission: null, submittedAt: null, disputedBy: null, disputedAt: null, approvals: [], ...over,
 });
 const escrow = (milestones: MilestoneView[]): EscrowView => ({
   id: 1n, idString: "1", client: "GC", freelancer: "GF", arbiter: null, token: "C", termsHash: "00", reviewPeriod: 0,
   totalAmount: "300", fundedAmount: "300", releasedAmount: "0", refundedAmount: "0", remainingAmount: "300",
-  status: "Funded", createdAt: new Date(0), lastActivity: new Date(0), milestones,
+  status: "Funded", createdAt: new Date(0), lastActivity: new Date(0), approvers: [], approvalThreshold: 1, milestones,
 });
 
 describe("status badges", () => {

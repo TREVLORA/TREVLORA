@@ -10,12 +10,12 @@ const T0 = new Date("2027-01-10T12:00:00Z");
 
 const ms = (over: Partial<MilestoneView> = {}): MilestoneView => ({
   index: 0, title: "Design", amount: "100", deadline: null, status: "Pending",
-  submission: null, submittedAt: null, disputedBy: null, disputedAt: null, ...over,
+  submission: null, submittedAt: null, disputedBy: null, disputedAt: null, approvals: [], ...over,
 });
 const escrow = (over: Partial<EscrowView> = {}, milestones: MilestoneView[] = [ms()]): EscrowView => ({
   id: 1n, idString: "1", client: CLIENT, freelancer: FREELANCER, arbiter: ARBITER, token: "C", termsHash: "00",
   reviewPeriod: 0, totalAmount: "100", fundedAmount: "100", releasedAmount: "0", refundedAmount: "0",
-  remainingAmount: "100", status: "Funded", createdAt: T0, lastActivity: T0, milestones, ...over,
+  remainingAmount: "100", status: "Funded", createdAt: T0, lastActivity: T0, approvers: [], approvalThreshold: 1, milestones, ...over,
 });
 
 describe("roleOf", () => {

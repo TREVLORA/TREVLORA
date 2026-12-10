@@ -87,6 +87,8 @@ export interface MilestoneView {
   disputedBy: string | null;
   /** When the dispute was raised, or null if it never was. */
   disputedAt: Date | null;
+  /** Who has approved the current submission. Empty until someone does. */
+  approvals: string[];
 }
 
 export interface EscrowView {
@@ -114,6 +116,10 @@ export interface EscrowView {
   createdAt: Date;
   /** The last time the freelancer side acted (funding, a submission, or a rejection sent work back). The client's 30-day exit counts from here. */
   lastActivity: Date;
+  /** Extra approvers named before funding. Empty for an ordinary escrow. */
+  approvers: string[];
+  /** Approvals a milestone needs before it is paid; the client counts as one. 1 means the client alone. */
+  approvalThreshold: number;
   milestones: MilestoneView[];
 }
 
@@ -244,6 +250,34 @@ export class Trevlora {
       .approve_milestone({
         escrow_id: BigInt(escrowId),
         milestone,
+        expected_submission: parseHash32(reviewedSubmission),
+      })
+      .then((tx) => this.send(tx));
+  }
+
+  /**
+   * Name the extra approvers and how many approvals a milestone needs (the client counts as one).
+   * Client only, and only before the escrow is funded. `threshold` is between 1 and
+   * `approvers.length + 1`; no approvers with threshold 1 is the ordinary single-approver escrow.
+   */
+  async setApprovers(escrowId: bigint | number, approvers: string[], threshold: number) {
+    this.requireAccount();
+    return this.contract
+      .set_approvers({ escrow_id: BigInt(escrowId), approvers, threshold })
+      .then((tx) => this.send(tx));
+  }
+
+  /**
+   * One of the escrow's extra approvers approves a submitted milestone. It is paid once enough
+   * approvals are in (`approvalThreshold`). Pass the submission you reviewed, as for `approveMilestone`.
+   */
+  async coApproveMilestone(escrowId: bigint | number, milestone: number, reviewedSubmission: string | Uint8Array) {
+    const approver = this.requireAccount();
+    return this.contract
+      .co_approve_milestone({
+        escrow_id: BigInt(escrowId),
+        milestone,
+        approver,
         expected_submission: parseHash32(reviewedSubmission),
       })
       .then((tx) => this.send(tx));
@@ -581,6 +615,8 @@ export class Trevlora {
       status: EscrowStatus[e.status] as EscrowStatusName,
       createdAt: new Date(Number(e.created_at) * 1000),
       lastActivity: new Date(Number(e.last_activity) * 1000),
+      approvers: [...e.approvers],
+      approvalThreshold: e.approval_threshold,
       milestones: e.milestones.map((m: RawMilestone, index: number) => ({
         index,
         title: m.title,
@@ -591,6 +627,7 @@ export class Trevlora {
         submittedAt: m.submitted_at === 0n ? null : new Date(Number(m.submitted_at) * 1000),
         disputedBy: m.disputed_by ?? null,
         disputedAt: m.disputed_at === 0n ? null : new Date(Number(m.disputed_at) * 1000),
+        approvals: [...m.approvals],
       })),
     };
   }

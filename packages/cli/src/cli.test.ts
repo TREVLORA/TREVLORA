@@ -8,10 +8,10 @@ import { run, USAGE, UsageError, type Reader } from "./cli.js";
 const escrow = (over: Partial<EscrowView> = {}): EscrowView => ({
   id: 7n, idString: "7", client: "GCLIENTCLIENTCLIENTCLIENT", freelancer: "GFREELANCERFREELANCERFREE", arbiter: null,
   token: "CTOKEN", termsHash: "ab".repeat(32), reviewPeriod: 0, totalAmount: "300", fundedAmount: "300",
-  releasedAmount: "100", refundedAmount: "0", remainingAmount: "200", status: "Funded", createdAt: new Date(0), lastActivity: new Date(0),
+  releasedAmount: "100", refundedAmount: "0", remainingAmount: "200", status: "Funded", createdAt: new Date(0), lastActivity: new Date(0), approvers: [], approvalThreshold: 1,
   milestones: [
-    { index: 0, title: "Design", amount: "100", deadline: null, status: "Released", submission: null, submittedAt: null, disputedBy: null, disputedAt: null },
-    { index: 1, title: "Build", amount: "200", deadline: new Date("2027-03-01T00:00:00Z"), status: "Pending", submission: null, submittedAt: null, disputedBy: null, disputedAt: null },
+    { index: 0, title: "Design", amount: "100", deadline: null, status: "Released", submission: null, submittedAt: null, disputedBy: null, disputedAt: null, approvals: [] },
+    { index: 1, title: "Build", amount: "200", deadline: new Date("2027-03-01T00:00:00Z"), status: "Pending", submission: null, submittedAt: null, disputedBy: null, disputedAt: null, approvals: [] },
   ],
   ...over,
 });

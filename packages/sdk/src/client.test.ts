@@ -17,12 +17,12 @@ function rawEscrow(over: Record<string, unknown> = {}) {
     terms_hash: Buffer.alloc(32, 0xab), review_period: 604_800n,
     total_amount: 3_000_000_000n, funded_amount: 3_000_000_000n,
     released_amount: 1_000_000_000n, refunded_amount: 0n,
-    status: EscrowStatus.Funded, created_at: 1_800_000_000n, last_activity: 1_800_000_050n,
+    status: EscrowStatus.Funded, created_at: 1_800_000_000n, last_activity: 1_800_000_050n, approvers: [], approval_threshold: 1,
     milestones: [
       { title: "Design", amount: 1_000_000_000n, deadline: 0n, status: MilestoneStatus.Released,
-        submission: Buffer.alloc(32, 1), submitted_at: 1_800_000_100n, disputed_by: undefined, disputed_at: 0n },
+        submission: Buffer.alloc(32, 1), submitted_at: 1_800_000_100n, disputed_by: undefined, disputed_at: 0n, approvals: [] },
       { title: "Build", amount: 2_000_000_000n, deadline: 1_900_000_000n, status: MilestoneStatus.Pending,
-        submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n },
+        submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n, approvals: [] },
     ],
     ...over,
   };
@@ -38,6 +38,35 @@ function client(stub: Record<string, unknown>) {
   (t as any).fetchDecimals = async () => 7; // the token contract is not reachable in unit tests
   return t;
 }
+
+describe("multi-party approvals", () => {
+  const APPROVER = "GAPPROVERAPPROVERAPPROVERAPPROVERAPPROVERAPPROVERAPPROVER";
+  it("shows the approvers, the threshold and who has approved", async () => {
+    const raw = rawEscrow({ approvers: [APPROVER], approval_threshold: 2 });
+    raw.milestones[1] = { ...raw.milestones[1], status: MilestoneStatus.Submitted, approvals: [CLIENT] } as any;
+    const e = await client({ get_escrow: async () => ok(raw) }).getEscrow(4);
+    expect(e.approvers).toEqual([APPROVER]);
+    expect(e.approvalThreshold).toBe(2);
+    expect(e.milestones[1].approvals).toEqual([CLIENT]);
+    expect(e.milestones[0].approvals).toEqual([]);
+  });
+  it("sends the approvers and the threshold", async () => {
+    const set_approvers = vi.fn(async () => ({}));
+    const t = client({ set_approvers });
+    (t as any).send = async () => ({ value: undefined });
+    await t.setApprovers(4, [APPROVER], 2);
+    expect(set_approvers).toHaveBeenCalledWith({ escrow_id: 4n, approvers: [APPROVER], threshold: 2 });
+  });
+  it("co-approves as the connected account, naming the delivery reviewed", async () => {
+    const co_approve_milestone = vi.fn(async () => ({}));
+    const t = client({ co_approve_milestone });
+    (t as any).send = async () => ({ value: undefined });
+    await t.coApproveMilestone(4, 1, "ab".repeat(32));
+    expect(co_approve_milestone).toHaveBeenCalledWith({
+      escrow_id: 4n, milestone: 1, approver: CLIENT, expected_submission: Buffer.alloc(32, 0xab),
+    });
+  });
+});
 
 describe("getEscrow", () => {
   it("turns raw contract data into a friendly view", async () => {
@@ -76,7 +105,7 @@ describe("reading without an account", () => {
 describe("token decimals", () => {
   it("reads 6-decimal amounts correctly", async () => {
     const t = client({ get_escrow: async () => ok(rawEscrow({ total_amount: 3_000_000n, funded_amount: 3_000_000n, released_amount: 1_000_000n,
-      milestones: [{ title: "A", amount: 3_000_000n, deadline: 0n, status: MilestoneStatus.Pending, submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n }] })) });
+      milestones: [{ title: "A", amount: 3_000_000n, deadline: 0n, status: MilestoneStatus.Pending, submission: undefined, submitted_at: 0n, disputed_by: undefined, disputed_at: 0n, approvals: [] }] })) });
     (t as any).fetchDecimals = async () => 6;
     const e = await t.getEscrow(4);
     expect(e.totalAmount).toBe("3");

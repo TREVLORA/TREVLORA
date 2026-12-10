@@ -15,14 +15,14 @@ const DAY = 86_400;
 function milestone(over: Partial<MilestoneView> = {}): MilestoneView {
   return {
     index: 0, title: "m", amount: "100", deadline: null, status: "Submitted",
-    submission: "ab".repeat(32), submittedAt: T0, disputedBy: null, disputedAt: null, ...over,
+    submission: "ab".repeat(32), submittedAt: T0, disputedBy: null, disputedAt: null, approvals: [], ...over,
   };
 }
 function escrow(over: Partial<EscrowView> = {}, m: Partial<MilestoneView> = {}): EscrowView {
   return {
     id: 1n, idString: "1", client: "G1", freelancer: "G2", arbiter: null, token: "C", termsHash: "00",
     reviewPeriod: 7 * DAY, totalAmount: "100", fundedAmount: "100", releasedAmount: "0",
-    refundedAmount: "0", remainingAmount: "100", status: "Funded", createdAt: T0, lastActivity: T0,
+    refundedAmount: "0", remainingAmount: "100", status: "Funded", createdAt: T0, lastActivity: T0, approvers: [], approvalThreshold: 1,
     milestones: [milestone(m)], ...over,
   };
 }
