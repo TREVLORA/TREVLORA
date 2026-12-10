@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
-import { MAX_TERMS_BYTES, MAX_TITLE_BYTES } from "@trevlora/sdk";
+import { maxPlaintextBytes, MAX_TERMS_BYTES, MAX_TITLE_BYTES } from "@trevlora/sdk";
 import { draftTotal, lacksExit, MAX_APPROVERS, MAX_MILESTONES, parseApprovers, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
 
 const client = Keypair.random().publicKey();
@@ -148,5 +148,16 @@ describe("extra approvers", () => {
     expect(validateEscrowDraft(draft({ approvers: a, threshold: "3" }), TODAY).threshold).toMatch(/between 1 and 2/);
     expect(validateEscrowDraft(draft({ approvers: a, threshold: "0" }), TODAY).threshold).toMatch(/between 1 and 2/);
     expect(validateEscrowDraft(draft({ approvers: a, threshold: "1.5" }), TODAY).threshold).toBeDefined();
+  });
+});
+
+describe("encrypted terms", () => {
+  it("allow a little less text, because the stored text is longer", () => {
+    const limit = maxPlaintextBytes(MAX_TERMS_BYTES);
+    expect(limit).toBeLessThan(MAX_TERMS_BYTES);
+    expect(validateEscrowDraft(draft({ terms: "a".repeat(limit), encrypt: true }), TODAY).terms).toBeUndefined();
+    expect(validateEscrowDraft(draft({ terms: "a".repeat(limit + 1), encrypt: true }), TODAY).terms).toMatch(/Encrypted, the limit is/);
+    // The same text is fine when it is not encrypted.
+    expect(validateEscrowDraft(draft({ terms: "a".repeat(limit + 1) }), TODAY).terms).toBeUndefined();
   });
 });
