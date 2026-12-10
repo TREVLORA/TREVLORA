@@ -47,4 +47,9 @@ pub enum Error {
     InactivityPeriodNotElapsed = 20,
     /// The dispute is younger than `DISPUTE_TIMEOUT`, so it cannot be split by timeout yet.
     DisputeTimeoutNotElapsed = 21,
+    /// The approvers are not valid: too many, repeated, one of the other parties, or a threshold
+    /// the client and approvers cannot reach.
+    InvalidApprovers = 22,
+    /// This account already approved the current submission.
+    AlreadyApproved = 23,
 }

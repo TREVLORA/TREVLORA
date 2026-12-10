@@ -175,6 +175,7 @@ impl TrevloraEscrow {
                 submitted_at: 0,
                 disputed_by: None,
                 disputed_at: 0,
+                approvals: Vec::new(&env),
             });
         }
 
@@ -194,6 +195,8 @@ impl TrevloraEscrow {
             status: EscrowStatus::Created,
             created_at: now,
             last_activity: now,
+            approvers: Vec::new(&env),
+            approval_threshold: 1,
             milestones: stored,
         };
         save_escrow(&env, &escrow);
@@ -266,6 +269,7 @@ impl TrevloraEscrow {
         m.status = MilestoneStatus::Submitted;
         m.submission = Some(submission.clone());
         m.submitted_at = env.ledger().timestamp();
+        m.approvals = Vec::new(&env);
         escrow.last_activity = m.submitted_at;
         escrow.milestones.set(milestone, m);
         save_escrow(&env, &escrow);
@@ -293,6 +297,7 @@ impl TrevloraEscrow {
         // delivered acceptably can still be refunded after its deadline.
         m.submission = None;
         m.submitted_at = 0;
+        m.approvals = Vec::new(&env);
         // Sending work back gives the freelancer a fresh period to respond.
         escrow.last_activity = env.ledger().timestamp();
         escrow.milestones.set(milestone, m);
@@ -306,8 +311,51 @@ impl TrevloraEscrow {
         Ok(())
     }
 
-    /// Client approves a submitted milestone; its amount is paid to the
-    /// freelancer in the same transaction. `expected_submission` is the
+    /// Name the extra approvers whose approval a release needs, and how many approvals in total
+    /// (the client counts as one). Signed by the client, only before funding, so the freelancer
+    /// can see the rule on-chain and walk away (`cancel_escrow`) before any money is locked.
+    /// `threshold` must be between 1 and `approvers.len() + 1`. No approvers with threshold 1
+    /// is the ordinary escrow where the client alone approves. Approvers may never be the client,
+    /// the freelancer or the arbiter, and cannot be listed twice.
+    pub fn set_approvers(
+        env: Env,
+        escrow_id: u64,
+        approvers: Vec<Address>,
+        threshold: u32,
+    ) -> Result<(), Error> {
+        let mut escrow = load_escrow(&env, escrow_id)?;
+        escrow.client.require_auth();
+        if escrow.status != EscrowStatus::Created {
+            return Err(Error::InvalidEscrowState);
+        }
+        let count = approvers.len();
+        if count > MAX_APPROVERS || threshold < 1 || threshold > count + 1 {
+            return Err(Error::InvalidApprovers);
+        }
+        for (i, a) in approvers.iter().enumerate() {
+            if a == escrow.client || a == escrow.freelancer || escrow.arbiter.as_ref() == Some(&a) {
+                return Err(Error::InvalidApprovers);
+            }
+            if approvers.first_index_of(&a) != Some(i as u32) {
+                return Err(Error::InvalidApprovers);
+            }
+        }
+        escrow.approvers = approvers.clone();
+        escrow.approval_threshold = threshold;
+        save_escrow(&env, &escrow);
+
+        ApproversSet {
+            escrow_id,
+            approvers,
+            threshold,
+        }
+        .publish(&env);
+        Ok(())
+    }
+
+    /// Client approves a submitted milestone. With no extra approvers this pays the freelancer in
+    /// the same transaction. Otherwise it records the client's approval, and the milestone is paid
+    /// once `approval_threshold` approvals are in. `expected_submission` is the
     /// delivery the client reviewed: if the freelancer replaced it in the
     /// meantime the call fails with `SubmissionMismatch` instead of paying for
     /// work the client never saw.
@@ -320,7 +368,26 @@ impl TrevloraEscrow {
         let mut escrow = load_funded(&env, escrow_id)?;
         escrow.client.require_auth();
         check_submission(&escrow, milestone, &expected_submission)?;
-        release_milestone(&env, &mut escrow, milestone)
+        let client = escrow.client.clone();
+        record_approval(&env, &mut escrow, milestone, client)
+    }
+
+    /// One of the escrow's extra approvers approves a submitted milestone. Same checks as
+    /// `approve_milestone`; pays once enough approvals are in.
+    pub fn co_approve_milestone(
+        env: Env,
+        escrow_id: u64,
+        milestone: u32,
+        approver: Address,
+        expected_submission: BytesN<32>,
+    ) -> Result<(), Error> {
+        approver.require_auth();
+        let mut escrow = load_funded(&env, escrow_id)?;
+        if !escrow.approvers.contains(&approver) {
+            return Err(Error::Unauthorized);
+        }
+        check_submission(&escrow, milestone, &expected_submission)?;
+        record_approval(&env, &mut escrow, milestone, approver)
     }
 
     /// Freelancer claims payment for a submitted milestone once the escrow's
@@ -687,6 +754,39 @@ fn pay(
         escrow.refunded_amount += amount;
     }
     token::Client::new(env, &escrow.token).transfer(&env.current_contract_address(), to, &amount);
+    Ok(())
+}
+
+/// Count `who`'s approval of the milestone's current submission, and pay it if that makes the
+/// threshold. Callers have already checked who `who` is.
+fn record_approval(
+    env: &Env,
+    escrow: &mut Escrow,
+    milestone: u32,
+    who: Address,
+) -> Result<(), Error> {
+    let mut m = get_milestone(escrow, milestone)?;
+    if m.status != MilestoneStatus::Submitted {
+        return Err(Error::InvalidMilestoneState);
+    }
+    if m.approvals.contains(&who) {
+        return Err(Error::AlreadyApproved);
+    }
+    m.approvals.push_back(who.clone());
+    let approvals = m.approvals.len();
+    escrow.milestones.set(milestone, m);
+    if approvals >= escrow.approval_threshold {
+        return release_milestone(env, escrow, milestone);
+    }
+    save_escrow(env, escrow);
+    ApprovalRecorded {
+        escrow_id: escrow.id,
+        milestone,
+        approver: who,
+        approvals,
+        needed: escrow.approval_threshold,
+    }
+    .publish(env);
     Ok(())
 }
 

@@ -1,6 +1,6 @@
 //! Contract events. Every state change emits one, so indexers and the SDK can
 //! rebuild escrow history from the ledger alone.
-use soroban_sdk::{contractevent, Address, BytesN};
+use soroban_sdk::{contractevent, Address, BytesN, Vec};
 
 #[contractevent]
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -132,4 +132,28 @@ pub struct AdminChanged {
     #[topic]
     pub new_admin: Address,
     pub old_admin: Address,
+}
+
+/// The client named the extra approvers and how many approvals a milestone needs.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApproversSet {
+    #[topic]
+    pub escrow_id: u64,
+    pub approvers: Vec<Address>,
+    pub threshold: u32,
+}
+
+/// An approval was recorded for a submission that still needs more before it is paid.
+#[contractevent]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ApprovalRecorded {
+    #[topic]
+    pub escrow_id: u64,
+    pub milestone: u32,
+    pub approver: Address,
+    /// Approvals now recorded for the current submission.
+    pub approvals: u32,
+    /// Approvals needed before it is paid.
+    pub needed: u32,
 }

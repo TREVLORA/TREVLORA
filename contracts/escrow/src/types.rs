@@ -19,6 +19,9 @@ pub const INACTIVITY_PERIOD: u64 = 30 * 24 * 60 * 60;
 /// milestone evenly: 14 days, in seconds.
 pub const DISPUTE_TIMEOUT: u64 = 14 * 24 * 60 * 60;
 
+/// Most extra approvers an escrow may name. Keeps an escrow's single storage entry bounded.
+pub const MAX_APPROVERS: u32 = 5;
+
 #[contracttype]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum EscrowStatus {
@@ -83,6 +86,9 @@ pub struct Milestone {
     pub disputed_by: Option<Address>,
     /// Ledger time the dispute was raised, `0` if none.
     pub disputed_at: u64,
+    /// Who has approved the current submission. Cleared when the freelancer submits again or the
+    /// client sends the work back, so an approval always refers to the delivery that was reviewed.
+    pub approvals: Vec<Address>,
 }
 
 #[contracttype]
@@ -110,6 +116,11 @@ pub struct Escrow {
     /// Ledger time of the last freelancer-side activity: funding, a submission, or the client's
     /// rejection that sent work back. The client's exit for an absent freelancer counts from here.
     pub last_activity: u64,
+    /// Extra people on the client's side whose approval a release can need, agreed before funding.
+    pub approvers: Vec<Address>,
+    /// Approvals a milestone needs before it is paid. The client counts as one of them. `1` (the
+    /// default, with no extra approvers) means the client's approval alone pays.
+    pub approval_threshold: u32,
     pub milestones: Vec<Milestone>,
 }
 

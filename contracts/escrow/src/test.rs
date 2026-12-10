@@ -2279,3 +2279,316 @@ fn the_freelancer_can_still_cancel_a_funded_escrow_and_refund_everything() {
     s.escrow.cancel_escrow(&id, &s.freelancer);
     assert_eq!(s.token.balance(&s.client), 10_000);
 }
+
+// ----------------------------------------------------------------------
+// Multi-party approvals
+// ----------------------------------------------------------------------
+
+fn two_approvers(s: &Setup) -> (Address, Address) {
+    (Address::generate(&s.env), Address::generate(&s.env))
+}
+
+#[test]
+fn a_new_escrow_needs_only_the_client() {
+    let s = setup();
+    let id = create_500(&s);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.approvers.len(), 0);
+    assert_eq!(esc.approval_threshold, 1);
+}
+
+#[test]
+fn approvers_are_recorded_before_funding() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, b) = two_approvers(&s);
+    s.escrow
+        .set_approvers(&id, &vec![&s.env, a.clone(), b.clone()], &2);
+    let esc = s.escrow.get_escrow(&id);
+    assert_eq!(esc.approvers, vec![&s.env, a, b]);
+    assert_eq!(esc.approval_threshold, 2);
+    // The client can change its mind until it funds.
+    s.escrow.set_approvers(&id, &vec![&s.env], &1);
+    assert_eq!(s.escrow.get_escrow(&id).approvers.len(), 0);
+}
+
+#[test]
+fn approvers_cannot_change_after_funding() {
+    let s = setup();
+    let id = create_500(&s);
+    s.escrow.fund_escrow(&id);
+    let (a, _) = two_approvers(&s);
+    assert_eq!(
+        s.escrow.try_set_approvers(&id, &vec![&s.env, a], &2),
+        Err(Ok(Error::InvalidEscrowState))
+    );
+}
+
+#[test]
+fn only_the_client_sets_approvers() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.env.mock_auths(&[]);
+    assert!(s
+        .escrow
+        .try_set_approvers(&id, &vec![&s.env, a], &2)
+        .is_err());
+}
+
+#[test]
+fn approver_lists_are_validated() {
+    let s = setup();
+    let id = create_500(&s);
+    let e = &s.env;
+    let (a, b) = two_approvers(&s);
+    let bad = Err(Ok(Error::InvalidApprovers));
+    // The other parties cannot be approvers.
+    assert_eq!(
+        s.escrow
+            .try_set_approvers(&id, &vec![e, s.client.clone()], &1),
+        bad
+    );
+    assert_eq!(
+        s.escrow
+            .try_set_approvers(&id, &vec![e, s.freelancer.clone()], &1),
+        bad
+    );
+    assert_eq!(
+        s.escrow
+            .try_set_approvers(&id, &vec![e, s.arbiter.clone()], &1),
+        bad
+    );
+    // No repeats.
+    assert_eq!(
+        s.escrow
+            .try_set_approvers(&id, &vec![e, a.clone(), a.clone()], &1),
+        bad
+    );
+    // The threshold must be reachable and at least one.
+    assert_eq!(
+        s.escrow.try_set_approvers(&id, &vec![e, a.clone()], &3),
+        bad
+    );
+    assert_eq!(
+        s.escrow.try_set_approvers(&id, &vec![e, a.clone(), b], &0),
+        bad
+    );
+    assert_eq!(s.escrow.try_set_approvers(&id, &vec![e], &2), bad);
+    // At most MAX_APPROVERS.
+    let mut many = vec![e];
+    for _ in 0..=MAX_APPROVERS {
+        many.push_back(Address::generate(e));
+    }
+    assert_eq!(s.escrow.try_set_approvers(&id, &many, &1), bad);
+    // The largest allowed list works, including needing every one of them.
+    let mut max = vec![e];
+    for _ in 0..MAX_APPROVERS {
+        max.push_back(Address::generate(e));
+    }
+    s.escrow.set_approvers(&id, &max, &(MAX_APPROVERS + 1));
+}
+
+#[test]
+fn two_approvals_pay_and_one_does_not() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
+    let m = s.escrow.get_milestone(&id, &0);
+    assert_eq!(m.status, MilestoneStatus::Submitted);
+    assert_eq!(m.approvals, vec![&s.env, s.client.clone()]);
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+
+    s.escrow
+        .co_approve_milestone(&id, &0, &a, &cur(&s, &id, &0));
+    assert_eq!(
+        s.escrow.get_milestone(&id, &0).status,
+        MilestoneStatus::Released
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+    assert_invariant(&s, id);
+}
+
+#[test]
+fn the_approvers_can_go_first() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, b) = two_approvers(&s);
+    s.escrow
+        .set_approvers(&id, &vec![&s.env, a.clone(), b.clone()], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow
+        .co_approve_milestone(&id, &0, &a, &cur(&s, &id, &0));
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+    // A second approver is enough without the client when the threshold is two.
+    s.escrow
+        .co_approve_milestone(&id, &0, &b, &cur(&s, &id, &0));
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn threshold_one_lets_any_single_approver_pay() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &1);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow
+        .co_approve_milestone(&id, &0, &a, &cur(&s, &id, &0));
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn nobody_approves_twice() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, b) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone(), b], &3);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    let h = cur(&s, &id, &0);
+    s.escrow.approve_milestone(&id, &0, &h);
+    assert_eq!(
+        s.escrow.try_approve_milestone(&id, &0, &h),
+        Err(Ok(Error::AlreadyApproved))
+    );
+    s.escrow.co_approve_milestone(&id, &0, &a, &h);
+    assert_eq!(
+        s.escrow.try_co_approve_milestone(&id, &0, &a, &h),
+        Err(Ok(Error::AlreadyApproved))
+    );
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+}
+
+#[test]
+fn only_a_named_approver_can_co_approve() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, stranger) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    let h = cur(&s, &id, &0);
+    for who in [
+        stranger,
+        s.freelancer.clone(),
+        s.arbiter.clone(),
+        s.client.clone(),
+    ] {
+        assert_eq!(
+            s.escrow.try_co_approve_milestone(&id, &0, &who, &h),
+            Err(Ok(Error::Unauthorized))
+        );
+    }
+}
+
+#[test]
+fn co_approval_needs_the_approvers_own_signature() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    let h = cur(&s, &id, &0);
+    s.env.mock_auths(&[]);
+    assert!(s.escrow.try_co_approve_milestone(&id, &0, &a, &h).is_err());
+}
+
+#[test]
+fn a_new_submission_starts_the_approvals_again() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.approve_milestone(&id, &0, &cur(&s, &id, &0));
+    // The freelancer swaps the delivery: the earlier approval was for work that is gone.
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 2));
+    assert_eq!(s.escrow.get_milestone(&id, &0).approvals.len(), 0);
+    assert_eq!(
+        s.escrow
+            .try_co_approve_milestone(&id, &0, &a, &hash(&s.env, 1)),
+        Err(Ok(Error::SubmissionMismatch))
+    );
+    s.escrow.co_approve_milestone(&id, &0, &a, &hash(&s.env, 2));
+    assert_eq!(s.token.balance(&s.freelancer), 0);
+    s.escrow.approve_milestone(&id, &0, &hash(&s.env, 2));
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn rejecting_clears_the_approvals() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &2);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow
+        .co_approve_milestone(&id, &0, &a, &cur(&s, &id, &0));
+    s.escrow.reject_submission(&id, &0);
+    assert_eq!(s.escrow.get_milestone(&id, &0).approvals.len(), 0);
+    // Nothing left to approve until there is a new submission.
+    assert_eq!(
+        s.escrow
+            .try_co_approve_milestone(&id, &0, &a, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn a_disputed_milestone_cannot_be_approved() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a.clone()], &1);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(&s.env, 1));
+    s.escrow.raise_dispute(&id, &0, &s.freelancer);
+    assert_eq!(
+        s.escrow
+            .try_co_approve_milestone(&id, &0, &a, &hash(&s.env, 1)),
+        Err(Ok(Error::InvalidMilestoneState))
+    );
+}
+
+#[test]
+fn auto_approval_still_works_when_the_approvers_say_nothing() {
+    let s = setup();
+    let e = &s.env;
+    let (a, b) = two_approvers(&s);
+    let id = s.escrow.create_escrow(
+        &s.client,
+        &s.freelancer,
+        &s.token.address,
+        &None,
+        &hash(e, 0),
+        &(3 * 24 * 60 * 60),
+        &vec![e, ms(e, "Only", 100, 0)],
+    );
+    s.escrow.set_approvers(&id, &vec![e, a, b], &3);
+    s.escrow.fund_escrow(&id);
+    s.escrow.submit_milestone(&id, &0, &hash(e, 1));
+    e.ledger().with_mut(|l| l.timestamp += 3 * 24 * 60 * 60);
+    s.escrow.claim_auto_approval(&id, &0, &hash(e, 1));
+    assert_eq!(s.token.balance(&s.freelancer), 100);
+}
+
+#[test]
+fn the_freelancer_can_still_walk_away_before_funding() {
+    let s = setup();
+    let id = create_500(&s);
+    let (a, _) = two_approvers(&s);
+    s.escrow.set_approvers(&id, &vec![&s.env, a], &2);
+    s.escrow.cancel_escrow(&id, &s.freelancer);
+    assert_eq!(s.escrow.get_escrow(&id).status, EscrowStatus::Cancelled);
+}
