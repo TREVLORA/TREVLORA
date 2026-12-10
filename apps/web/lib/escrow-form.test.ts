@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { MAX_TERMS_BYTES, MAX_TITLE_BYTES } from "@trevlora/sdk";
-import { draftTotal, lacksExit, MAX_MILESTONES, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
+import { draftTotal, lacksExit, MAX_APPROVERS, MAX_MILESTONES, parseApprovers, validateEscrowDraft, type EscrowDraft } from "./escrow-form";
 
 const client = Keypair.random().publicKey();
 const freelancer = Keypair.random().publicKey();
@@ -113,5 +113,40 @@ describe("lacksExit", () => {
   it("is false with an arbiter or any deadline", () => {
     expect(lacksExit(draft({ arbiter }))).toBe(false);
     expect(lacksExit(draft({ milestones: [{ title: "a", amount: "1", deadline: "" }, { title: "b", amount: "1", deadline: "2027-03-01" }] }))).toBe(false);
+  });
+});
+
+describe("extra approvers", () => {
+  const a = Keypair.random().publicKey();
+  const b = Keypair.random().publicKey();
+  it("splits the box on lines, commas and spaces", () => {
+    expect(parseApprovers(`${a}\n${b}`)).toEqual([a, b]);
+    expect(parseApprovers(` ${a}, ${b} ;`)).toEqual([a, b]);
+    expect(parseApprovers("")).toEqual([]);
+    expect(parseApprovers(undefined)).toEqual([]);
+  });
+  it("is optional, and the threshold only matters once there are approvers", () => {
+    expect(validateEscrowDraft(draft({ approvers: "", threshold: "7" }), TODAY)).toEqual({});
+    expect(validateEscrowDraft(draft({ approvers: a, threshold: "2" }), TODAY)).toEqual({});
+    expect(validateEscrowDraft(draft({ approvers: `${a} ${b}`, threshold: "3" }), TODAY)).toEqual({});
+    expect(validateEscrowDraft(draft({ approvers: a }), TODAY)).toEqual({}); // threshold defaults to 1
+  });
+  it("rejects bad addresses, repeats and the other parties", () => {
+    expect(validateEscrowDraft(draft({ approvers: "GNOPE" }), TODAY).approvers).toMatch(/valid Stellar address/);
+    expect(validateEscrowDraft(draft({ approvers: `${a}, ${a}` }), TODAY).approvers).toMatch(/only be listed once/);
+    for (const other of [client, freelancer]) {
+      expect(validateEscrowDraft(draft({ approvers: other }), TODAY).approvers).toMatch(/other people/);
+    }
+    expect(validateEscrowDraft(draft({ arbiter, approvers: arbiter }), TODAY).approvers).toMatch(/other people/);
+  });
+  it("allows at most the contract's limit", () => {
+    const many = (n: number) => Array.from({ length: n }, () => Keypair.random().publicKey()).join("\n");
+    expect(validateEscrowDraft(draft({ approvers: many(MAX_APPROVERS) }), TODAY).approvers).toBeUndefined();
+    expect(validateEscrowDraft(draft({ approvers: many(MAX_APPROVERS + 1) }), TODAY).approvers).toMatch(/At most/);
+  });
+  it("needs a threshold the people can reach", () => {
+    expect(validateEscrowDraft(draft({ approvers: a, threshold: "3" }), TODAY).threshold).toMatch(/between 1 and 2/);
+    expect(validateEscrowDraft(draft({ approvers: a, threshold: "0" }), TODAY).threshold).toMatch(/between 1 and 2/);
+    expect(validateEscrowDraft(draft({ approvers: a, threshold: "1.5" }), TODAY).threshold).toBeDefined();
   });
 });

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EscrowDocuments, EscrowEvent, EscrowView, MilestoneView } from "@trevlora/sdk";
-import { isInvitation, withdrawBreakdown, arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
+import { approvalProgress, approversNotice, needsMoreApprovals, isInvitation, withdrawBreakdown, arbiterNotice, changesRequested, claimableAt, deadlinePassed, filterCounts, matchesFilter, sortForDashboard, hasDispute, pendingActions, deliveryShown, halfOf, listItems, percent, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence } from "./escrow-logic";
 
 const CLIENT = "GCLIENT";
 const FREELANCER = "GFREELANCER";
@@ -410,5 +410,38 @@ describe("pendingActions: taking back from a silent freelancer", () => {
   it("tells nobody else, and skips delivered milestones", () => {
     expect(pendingActions(escrow(), FREELANCER, later)).toEqual(['Deliver "Design"']);
     expect(pendingActions(escrow({}, [ms({ status: "Submitted", submission: "ab", submittedAt: T0 })]), CLIENT, later)).toEqual(['Review "Design"']);
+  });
+});
+
+describe("extra approvers", () => {
+  const APPROVER = "GAPPROVER";
+  const submitted = (approvals: string[] = []) => escrow({ approvers: [APPROVER], approvalThreshold: 2 }, [ms({ status: "Submitted", submittedAt: T0, approvals })]);
+  it("gives an approver their own role", () => {
+    expect(roleOf(submitted(), APPROVER)).toBe("approver");
+    expect(roleOf(escrow(), APPROVER)).toBe("viewer");
+  });
+  it("asks the approver, and the client, for an approval they have not given yet", () => {
+    expect(pendingActions(submitted(), APPROVER)).toEqual(['Approve "Design"']);
+    expect(pendingActions(submitted(), CLIENT)).toEqual(['Review "Design"']);
+    expect(pendingActions(submitted([APPROVER]), APPROVER)).toEqual([]);
+    expect(pendingActions(submitted([CLIENT]), CLIENT)).toEqual([]);
+    expect(pendingActions(submitted(), FREELANCER)).toEqual([]);
+  });
+  it("counts the approvals toward the threshold", () => {
+    const e = submitted([CLIENT]);
+    expect(needsMoreApprovals(e)).toBe(true);
+    expect(needsMoreApprovals(escrow())).toBe(false);
+    expect(approvalProgress(e, e.milestones[0], CLIENT)).toEqual({ have: 1, need: 2, mine: true });
+    expect(approvalProgress(e, e.milestones[0], APPROVER)).toEqual({ have: 1, need: 2, mine: false });
+    expect(approvalProgress(e, e.milestones[0], null).mine).toBe(false);
+  });
+  it("tells the freelancer, and only the freelancer, how payment now works", () => {
+    const e = escrow({ approvers: [APPROVER, "GB"], approvalThreshold: 2, reviewPeriod: DAY });
+    expect(approversNotice(e, "freelancer")).toMatch(/needs 2 approvals/);
+    expect(approversNotice(e, "freelancer")).toMatch(/claim payment after the review period/);
+    expect(approversNotice(escrow({ approvers: [APPROVER], approvalThreshold: 2 }), "freelancer")).toMatch(/no review period/);
+    expect(approversNotice(e, "client")).toBeNull();
+    expect(approversNotice(escrow(), "freelancer")).toBeNull();
+    expect(approversNotice({ ...e, status: "Completed" }, "freelancer")).toBeNull();
   });
 });

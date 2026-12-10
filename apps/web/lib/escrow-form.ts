@@ -3,6 +3,14 @@ import { containsNul, fromBaseUnits, MAX_MILESTONES, MAX_TERMS_BYTES, MAX_TITLE_
 
 export { MAX_MILESTONES };
 
+/** The most extra approvers the contract allows (`MAX_APPROVERS`). */
+export const MAX_APPROVERS = 5;
+
+/** The addresses in an approvers box, in order, without blanks. Repeats are kept so validation can flag them. */
+export function parseApprovers(text: string | undefined): string[] {
+  return (text ?? "").split(/[\s,;]+/).filter(Boolean);
+}
+
 export interface MilestoneDraft {
   title: string;
   amount: string;
@@ -15,6 +23,10 @@ export interface EscrowDraft {
   client: string;
   freelancer: string;
   arbiter: string;
+  /** Extra approvers, one address per line or separated by commas or spaces. Empty for none. */
+  approvers?: string;
+  /** Approvals needed in total, the client included. Empty or "1" means the client alone. */
+  threshold?: string;
   terms: string;
   milestones: MilestoneDraft[];
 }
@@ -35,6 +47,19 @@ export function validateEscrowDraft(d: EscrowDraft, today: string): Record<strin
   if (arbiter) {
     if (!StrKey.isValidEd25519PublicKey(arbiter)) e.arbiter = "Enter a valid Stellar address, or leave empty.";
     else if (arbiter === d.client || arbiter === freelancer) e.arbiter = "The arbiter must be a third party.";
+  }
+
+  const approvers = parseApprovers(d.approvers);
+  if (approvers.length) {
+    const bad = approvers.find((a) => !StrKey.isValidEd25519PublicKey(a));
+    if (bad) e.approvers = `"${bad.length > 12 ? `${bad.slice(0, 6)}…${bad.slice(-4)}` : bad}" isn't a valid Stellar address (G…).`;
+    else if (new Set(approvers).size !== approvers.length) e.approvers = "Each approver can only be listed once.";
+    else if (approvers.some((a) => a === d.client || a === freelancer || a === arbiter)) e.approvers = "Approvers must be other people: not you, the freelancer or the arbiter.";
+    else if (approvers.length > MAX_APPROVERS) e.approvers = `At most ${MAX_APPROVERS} extra approvers.`;
+    else {
+      const t = Number(d.threshold || "1");
+      if (!Number.isInteger(t) || t < 1 || t > approvers.length + 1) e.threshold = `Choose between 1 and ${approvers.length + 1} approvals.`;
+    }
   }
 
   if (!d.terms.trim()) e.terms = "Describe the agreement. Only its fingerprint (hash) is stored on-chain.";

@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { draftTotal, lacksExit, MAX_MILESTONES, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
+import { draftTotal, lacksExit, MAX_APPROVERS, MAX_MILESTONES, parseApprovers, validateEscrowDraft, type MilestoneDraft } from "@/lib/escrow-form";
 import { useWallet } from "@/lib/wallet";
 import { TOKENS, termsKey } from "@/lib/config";
 import { useAction } from "@/lib/use-action";
@@ -44,6 +44,10 @@ function NewEscrowForm({ address }: { address: string }) {
   const [freelancer, setFreelancer] = useState("");
   const [token, setToken] = useState(TOKENS[1].id);
   const [arbiter, setArbiter] = useState("");
+  const [approvers, setApprovers] = useState("");
+  const [threshold, setThreshold] = useState("2");
+  // Set once the escrow exists on-chain, so a failed approvers step is retried without creating a second escrow.
+  const [createdId, setCreatedId] = useState<bigint | null>(null);
   const [terms, setTerms] = useState("");
   const [reviewDays, setReviewDays] = useState("14");
   const [milestones, setMilestones] = useState<MilestoneDraft[]>([
@@ -63,12 +67,13 @@ function NewEscrowForm({ address }: { address: string }) {
   const errors = useMemo(
     () =>
       validateEscrowDraft(
-        { client: address, freelancer, arbiter, terms, milestones },
+        { client: address, freelancer, arbiter, approvers, threshold, terms, milestones },
         new Date().toISOString().slice(0, 10),
       ),
-    [freelancer, arbiter, terms, milestones, address],
+    [freelancer, arbiter, approvers, threshold, terms, milestones, address],
   );
   const total = useMemo(() => draftTotal(milestones), [milestones]);
+  const approverList = useMemo(() => parseApprovers(approvers), [approvers]);
 
   const symbol = TOKENS.find((t) => t.id === token)?.symbol ?? "";
   // A freelancer who can't receive the token would be stuck unpaid after the client had funded.
@@ -94,12 +99,30 @@ function NewEscrowForm({ address }: { address: string }) {
     router.push(`/escrows/${id}`);
   }
 
+  /**
+   * The escrow exists. Record its extra approvers (a second signature, before anything is funded),
+   * then store the terms and open it. If the approvers can't be saved the person stays here and can
+   * try again, because funding an escrow whose approvers are missing would pay on the client's word alone.
+   */
+  async function afterCreate(id: bigint): Promise<boolean> {
+    setCreatedId(id);
+    if (approverList.length) {
+      const saved = await run("approvers", "Approvers saved.", () => trevlora.setApprovers(id, approverList, Number(threshold)));
+      if (!saved) {
+        toast({ kind: "error", message: `Escrow #${id} was created, but its approvers weren't saved. Press the button again to retry. Don't fund it until they are.` });
+        return false;
+      }
+    }
+    await finish(id);
+    return true;
+  }
+
   /** The earlier attempt turned out to have gone through, so carry on with the escrow it created. */
   async function recover() {
     const done = await recheck();
     if (typeof done?.value !== "bigint") return;
     setSubmitting(true);
-    await finish(done.value);
+    if (!(await afterCreate(done.value))) setSubmitting(false);
   }
 
   async function submit(e: React.FormEvent) {
@@ -113,6 +136,10 @@ function NewEscrowForm({ address }: { address: string }) {
     setSubmitting(true);
     let leaving = false;
     try {
+      if (createdId !== null) {
+        leaving = await afterCreate(createdId);
+        return;
+      }
       const created = await run("create", "Escrow created. Fund it to start the work.", () =>
         trevlora.createEscrow({
           freelancer: freelancer.trim(),
@@ -128,10 +155,7 @@ function NewEscrowForm({ address }: { address: string }) {
           })),
         }),
       );
-      if (created) {
-        await finish(created.value);
-        leaving = true;
-      }
+      if (created) leaving = await afterCreate(created.value);
     } finally {
       // Stay busy while navigating away, so the button doesn't flash back to ready.
       if (!leaving) setSubmitting(false);
@@ -165,6 +189,32 @@ function NewEscrowForm({ address }: { address: string }) {
         >
           <Input value={arbiter} onChange={(e) => setArbiter(e.target.value)} placeholder="G… (leave empty for none)" className="font-mono" aria-invalid={!!show("arbiter")} />
         </Field>
+        <Field
+          label="Extra approvers (optional)"
+          error={show("approvers")}
+          hint={`Other people on your side, for example a finance lead, whose approval a payment can need. One address per line, up to ${MAX_APPROVERS}. They can read the terms and deliveries and approve, but they can't reject, dispute or move money anywhere else. The freelancer sees them before you fund, and can walk away.`}
+        >
+          <Textarea rows={2} value={approvers} onChange={(e) => setApprovers(e.target.value)} placeholder="G… (leave empty for just you)" className="font-mono" aria-invalid={!!show("approvers")} />
+        </Field>
+        {approverList.length > 0 && (
+          <Field
+            label="Approvals needed to pay a milestone"
+            error={show("threshold")}
+            hint={
+              Number(threshold) <= 1
+                ? "Any one of you, the client or an approver, can pay a milestone alone."
+                : `Your approval counts as one. A milestone is paid once ${threshold} of the ${approverList.length + 1} of you have approved. If the freelancer's review period ends first, they can still claim payment.`
+            }
+          >
+            <Select value={threshold} onChange={(e) => setThreshold(e.target.value)} aria-invalid={!!show("threshold")}>
+              {Array.from({ length: approverList.length + 1 }, (_, i) => i + 1).map((n) => (
+                <option key={n} value={String(n)}>
+                  {n === 1 ? "1 (any one of us)" : n === approverList.length + 1 ? `${n} (all of us)` : String(n)}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        )}
       </Card>
 
       <Card className="space-y-4">
@@ -197,7 +247,7 @@ function NewEscrowForm({ address }: { address: string }) {
         <Field
           label="Terms of the work"
           error={show("terms")}
-          hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint goes on-chain. The full text is stored privately where only you, the freelancer and any arbiter can read it, and each of you can check it against the fingerprint."
+          hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint goes on-chain. The full text is stored privately where only you, the freelancer, any arbiter and any extra approvers can read it, and each of you can check it against the fingerprint."
         >
           <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" aria-invalid={!!show("terms")} />
         </Field>
@@ -256,6 +306,11 @@ function NewEscrowForm({ address }: { address: string }) {
         </div>
       </Card>
 
+      {createdId !== null && (
+        <p role="alert" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+          Escrow #{createdId.toString()} already exists on-chain with the details you entered. Changing the other fields now won&apos;t change it. Press the button to save the approvers and continue. Don&apos;t fund it until that is done.
+        </p>
+      )}
       {unconfirmed && <UnconfirmedNotice unconfirmed={unconfirmed} onRecheck={recover} onDismiss={dismissUnconfirmed} />}
 
       <div className="flex flex-wrap items-center justify-end gap-3">

@@ -414,7 +414,7 @@ export class Trevlora {
         }
         read++;
         const e = r.value;
-        if (!opts.party || [e.client, e.freelancer, e.arbiter].includes(opts.party)) escrows.push(e);
+        if (!opts.party || [e.client, e.freelancer, e.arbiter, ...(e.approvers ?? [])].includes(opts.party)) escrows.push(e);
       });
       // Stop reading older pages once there are enough.
       if (opts.limit && escrows.length >= opts.limit) {

@@ -1,12 +1,13 @@
 import { autoApprovalAt, canClaimAutoApproval, canClaimInactiveRefund, fromBaseUnits, toBaseUnits, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 
-export type Role = "client" | "freelancer" | "arbiter" | "viewer";
+export type Role = "client" | "freelancer" | "arbiter" | "approver" | "viewer";
 
 export function roleOf(escrow: EscrowView, address: string | null): Role {
   if (!address) return "viewer";
   if (address === escrow.client) return "client";
   if (address === escrow.freelancer) return "freelancer";
   if (address === escrow.arbiter) return "arbiter";
+  if (escrow.approvers.includes(address)) return "approver";
   return "viewer";
 }
 
@@ -21,13 +22,38 @@ export function pendingActions(escrow: EscrowView, address: string | null, now =
   if (escrow.status === "Created" && role === "client") out.push("Fund the escrow");
   if (escrow.status !== "Funded") return out;
   for (const m of escrow.milestones) {
-    if (role === "client" && m.status === "Submitted") out.push(`Review "${m.title}"`);
+    if ((role === "client" || role === "approver") && m.status === "Submitted" && address && !m.approvals.includes(address)) {
+      out.push(role === "client" ? `Review "${m.title}"` : `Approve "${m.title}"`);
+    }
     if (role === "freelancer" && canClaimAutoApproval(escrow, m.index, now)) out.push(`Claim payment for "${m.title}"`);
     if (role === "freelancer" && m.status === "Pending") out.push(`Deliver "${m.title}"`);
     if (m.status === "Disputed" && role !== "viewer") out.push(`Resolve dispute on "${m.title}"`);
     if (role === "client" && canClaimInactiveRefund(escrow, m.index, now)) out.push(`Take back "${m.title}" (freelancer silent for 30 days)`);
   }
   return out;
+}
+
+/** Whether paying a milestone takes more than the client's own approval. */
+export function needsMoreApprovals(escrow: EscrowView): boolean {
+  return escrow.approvalThreshold > 1;
+}
+
+/** How far a submitted milestone is toward being paid, and whether `address` has already approved. */
+export function approvalProgress(escrow: EscrowView, m: MilestoneView, address: string | null): { have: number; need: number; mine: boolean } {
+  return { have: m.approvals.length, need: escrow.approvalThreshold, mine: !!address && m.approvals.includes(address) };
+}
+
+/**
+ * What the freelancer should know when the client named extra approvers. The freelancer never
+ * signed this, but it is fixed before funding, so they can still walk away. Auto-approval after
+ * the review period is unaffected. Null when it doesn't apply.
+ */
+export function approversNotice(escrow: EscrowView, role: Role): string | null {
+  if (role !== "freelancer" || !needsMoreApprovals(escrow)) return null;
+  if (escrow.status === "Completed" || escrow.status === "Cancelled") return null;
+  const n = escrow.approvers.length;
+  const how = escrow.reviewPeriod > 0 ? " If they stay silent, you can still claim payment after the review period." : " This escrow has no review period, so silence from the approvers means no payment until they act or a dispute is settled.";
+  return `Paying a milestone needs ${escrow.approvalThreshold} approvals: the client${n ? ` and ${escrow.approvalThreshold - 1} of ${n} other approver${n === 1 ? "" : "s"} they named` : ""}.${how}`;
 }
 
 /**

@@ -7,7 +7,7 @@ import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute,
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
-import { arbiterNotice, withdrawBreakdown, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
+import { approvalProgress, approversNotice, needsMoreApprovals, arbiterNotice, withdrawBreakdown, changesRequested, claimableAt, deadlinePassed, halfOf, listItems, reviewPeriodLabel, roleOf, settlement, signInBanner, timeUntil, unreadEvidence, type DocsState, type Role } from "@/lib/escrow-logic";
 import { isArchived } from "@/lib/errors";
 import { useAction } from "@/lib/use-action";
 import { useConfirm } from "@/components/confirm";
@@ -256,6 +256,17 @@ export function EscrowWorkspace() {
             </p>
           )}
 
+          {approversNotice(escrow, role) && (
+            <p role="note" className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
+              <strong>Payment needs more than the client.</strong> {approversNotice(escrow, role)}
+            </p>
+          )}
+          {needsMoreApprovals(escrow) && role !== "freelancer" && (
+            <p role="note" className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+              A milestone is paid once {escrow.approvalThreshold} of {escrow.approvers.length + 1} approvers have approved it: the client and {escrow.approvers.length} other{escrow.approvers.length === 1 ? "" : "s"}.
+            </p>
+          )}
+
           {isMember && <SignInBanner state={docsState} hasDocuments={!!documents} onSignIn={loadDocuments} />}
 
           {isMember && (
@@ -382,7 +393,7 @@ function MilestoneRow({
   /** Why the freelancer can't be paid right now, if the ledger shows it. Blocks approving. */
   recipientProblem: string | null;
 }) {
-  const { trevlora, docs } = useWallet();
+  const { address, trevlora, docs } = useWallet();
   const toast = useToast();
   const confirm = useConfirm();
   const [delivery, setDelivery] = useState("");
@@ -399,6 +410,10 @@ function MilestoneRow({
   const refundable = role === "client" && m.status === "Pending" && !m.submission && deadlinePassed(m);
   const claimAt = claimableAt(escrow, m);
   const claimable = canClaimAutoApproval(escrow, m.index);
+  const progress = approvalProgress(escrow, m, address);
+  const multi = needsMoreApprovals(escrow);
+  // The client's approval only records a vote when more are needed, so say so on the button.
+  const clientNeedsOthers = multi && progress.have + 1 < progress.need;
 
   return (
     <Card className="space-y-3 p-4">
@@ -500,13 +515,50 @@ function MilestoneRow({
             </form>
           )}
 
+          {multi && m.status === "Submitted" && (
+            <p className="w-full text-xs text-slate-600" data-testid="approval-progress">
+              {progress.have} of {progress.need} approvals{progress.have > 0 && ` (${m.approvals.map((a) => (a === escrow.client ? "client" : "approver")).join(", ")})`}
+            </p>
+          )}
+
+          {role === "approver" && m.status === "Submitted" && (
+            <>
+              {approvalProgress(escrow, m, address).mine ? (
+                <p className="text-sm text-slate-600">You approved this delivery. Waiting for the others.</p>
+              ) : (
+                <Button
+                  loading={pending === key("coapprove")}
+                  onClick={async () => {
+                    const unread = unreadEvidence(m, documents, false);
+                    if (
+                      unread.length &&
+                      !(await confirm({
+                        title: "Approve without opening the delivery?",
+                        message: `You haven't opened ${listItems(unread)} yet. Your approval counts toward paying ${m.amount} ${symbol} to the freelancer and can't be taken back.`,
+                        confirmLabel: "Approve anyway",
+                        cancelLabel: "Go back",
+                        tone: "danger",
+                      }))
+                    )
+                      return;
+                    run(key("coapprove"), "Approved.", () => trevlora.coApproveMilestone(id, m.index, m.submission!));
+                  }}
+                >
+                  Approve this delivery
+                </Button>
+              )}
+            </>
+          )}
+
           {role === "client" && m.status === "Submitted" && (
             <>
+              {progress.mine && <p className="w-full text-sm text-slate-600">You approved this delivery. Waiting for the others.</p>}
               {recipientProblem && (
                 <p role="alert" className="w-full rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-900">
                   You can&apos;t approve this yet. {recipientProblem} Ask the freelancer to fix it, then this will be available.
                 </p>
               )}
+              {!progress.mine && (
               <Button
                 disabled={!!recipientProblem}
                 loading={pending === key("approve")}
@@ -517,18 +569,21 @@ function MilestoneRow({
                     unread.length &&
                     !(await confirm({
                       title: "Pay without opening the delivery?",
-                      message: `You haven't opened ${listItems(unread)} yet. Approving releases ${m.amount} ${symbol} to the freelancer and can't be undone.`,
+                      message: clientNeedsOthers
+                        ? `You haven't opened ${listItems(unread)} yet. Your approval counts toward paying ${m.amount} ${symbol} to the freelancer.`
+                        : `You haven't opened ${listItems(unread)} yet. Approving releases ${m.amount} ${symbol} to the freelancer and can't be undone.`,
                       confirmLabel: "Pay anyway",
                       cancelLabel: "Go back",
                       tone: "danger",
                     }))
                   )
                     return;
-                  run(key("approve"), `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!));
+                  run(key("approve"), clientNeedsOthers ? "Your approval is recorded." : `Approved. ${m.amount} ${symbol} paid to the freelancer.`, () => trevlora.approveMilestone(id, m.index, m.submission!));
                 }}
               >
-                Approve and pay {m.amount} {symbol}
+                {clientNeedsOthers ? `Approve (${progress.have + 1} of ${progress.need})` : `Approve and pay ${m.amount} ${symbol}`}
               </Button>
+              )}
               <Button
                 variant="secondary"
                 loading={pending === key("reject")}
