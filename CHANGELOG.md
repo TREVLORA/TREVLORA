@@ -4,6 +4,9 @@ All notable changes to Trevlora. The contract is Testnet-only and unaudited, so 
 
 ## Unreleased
 
+### Added
+- Multi-party approvals. `set_approvers(escrow_id, approvers, threshold)` (client, before funding) names up to 5 extra approvers and how many approvals a milestone needs, the client counting as one. `approve_milestone` records the client's approval and pays once the threshold is reached, and the new `co_approve_milestone` does the same for an approver. Approvals are cleared when the delivery changes. New events `approvers_set` and `approval_recorded`, new errors `InvalidApprovers` and `AlreadyApproved`, `approvers` and `approval_threshold` on `Escrow`, `approvals` on `Milestone`. The SDK adds `setApprovers`, `coApproveMilestone` and the matching view fields. The document service lets approvers read an escrow's documents, and the indexer stores approvers so each can list their escrows. Auto-approval after the review period is unchanged. This changes the contract's storage layout, so it needs a new Testnet deployment.
+
 ### Changed (breaking, new Testnet contract)
 - `approve_milestone` and `claim_auto_approval` take `expected_submission`, and fail with `SubmissionMismatch` if the freelancer replaced the delivery after it was reviewed. SDK: `approveMilestone(id, i, reviewedSubmission)` and `claimAutoApproval(id, i, submission)`.
 - Rejecting a submission clears it, so a milestone nobody delivered acceptably can be refunded after its deadline.

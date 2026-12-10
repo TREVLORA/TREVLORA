@@ -22,6 +22,15 @@ Milestone:  Pending ──submit──▶ Submitted ──approve──▶ Relea
 
 `Released`, `Refunded` and `Resolved` are terminal.
 
+## Extra approvers
+
+By default the client alone approves a milestone. Before funding, the client can call `set_approvers` to name up to 5 other accounts and a threshold: how many approvals, in total, a milestone needs before it is paid. The client counts as one, so a threshold of 2 with one extra approver means both must approve, and a threshold of 1 means any one of them can pay.
+
+- Approvals are kept per milestone and refer to one delivery. They are cleared when the freelancer submits again or the client sends the work back, so nobody's approval can pay for a delivery they did not see (`expected_submission` is checked as well).
+- Approvers can only approve. They cannot reject, dispute, refund, cancel or send money anywhere: a release always goes to the freelancer.
+- The rule is fixed once the escrow is funded. The freelancer can read it on-chain before then and cancel instead of accepting it.
+- It does not weaken the freelancer's other protections: the review period still lets the freelancer claim payment if nobody approves, and disputes work as before. An escrow with no review period, a high threshold and approvers who never answer can leave a milestone unpaid until it is disputed, so the freelancer should check this before starting.
+
 ## Review period and auto-approval
 
 A client can set a review period when creating an escrow. It protects freelancers from a client who goes silent. For each submission the contract records `submitted_at`. Once `submitted_at + review_period` has passed (inclusive), the freelancer can call `claim_auto_approval` to be paid. Details:
@@ -39,11 +48,13 @@ A client can set a review period when creating an escrow. It protects freelancer
 |---|---|---|
 | `__constructor(admin, allowed_tokens)` | deployer | Sets the admin and the initial token allowlist |
 | `create_escrow(client, freelancer, token, arbiter?, terms_hash, review_period, milestones)` | client | Records the agreement (1–20 milestones). `review_period` is in seconds (0 = off, max 90 days). No funds move |
+| `set_approvers(id, approvers, threshold)` | client | Only while `Created`. Names up to 5 extra approvers (never the client, freelancer or arbiter, no repeats) and the approvals a milestone needs, `1` to `approvers + 1`, the client counting as one. Can be changed until the escrow is funded, so the freelancer sees the rule before any money is locked and can `cancel_escrow` instead |
 | `fund_escrow(id)` | client | Transfers the total amount into the contract and checks the received balance |
 | `submit_milestone(id, i, hash)` | freelancer | `Pending`/`Submitted` → `Submitted` |
 | `reject_submission(id, i)` | client | `Submitted` → `Pending`. Clears the rejected submission, so a milestone that was never delivered acceptably can be refunded after its deadline |
-| `claim_auto_approval(id, i, expected_submission)` | freelancer | `Submitted` → `Released` once `submitted_at + review_period` has passed. Needs a review period; blocked for disputed milestones |
-| `approve_milestone(id, i, expected_submission)` | client | `Submitted` → `Released`; pays the freelancer. Fails with `SubmissionMismatch` if the delivery was replaced after the client reviewed it |
+| `claim_auto_approval(id, i, expected_submission)` | freelancer | `Submitted` → `Released` once `submitted_at + review_period` has passed, whatever the approvals. Needs a review period; blocked for disputed milestones |
+| `approve_milestone(id, i, expected_submission)` | client | Records the client's approval. With no extra approvers (threshold 1) that pays at once: `Submitted` → `Released`. Otherwise it pays when the threshold is reached. Fails with `SubmissionMismatch` if the delivery was replaced after the client reviewed it, and `AlreadyApproved` if the client already approved this delivery |
+| `co_approve_milestone(id, i, approver, expected_submission)` | a named approver | The same for an extra approver. `Unauthorized` for anyone not named. Pays when the threshold is reached |
 | `claim_refund(id, i)` | client | `Pending`, deadline passed, never submitted → `Refunded` |
 | `raise_dispute(id, i, caller)` | client or freelancer | `Pending`/`Submitted` → `Disputed` |
 | `claim_inactive_refund(id, i)` | client | `Pending`, never submitted, and 30 days since the freelancer side last acted (funding, a submission, or a rejection) → `Refunded`. No deadline needed |
@@ -83,6 +94,10 @@ Every state change emits an event with the escrow id as a topic: `escrow_created
 | 17 | SubmissionMismatch | The delivery named by the caller is no longer the milestone's current submission |
 | 18 | InvalidMilestoneTitle | A milestone title is empty or longer than 128 bytes |
 | 19 | NoPendingAdmin | There is no admin handover waiting to be accepted |
+| 20 | InactivityPeriodNotElapsed | The freelancer has acted within the last 30 days |
+| 21 | DisputeTimeoutNotElapsed | The dispute is younger than 14 days |
+| 22 | InvalidApprovers | More than 5 approvers, a repeat, the client, freelancer or arbiter among them, or a threshold outside 1 to `approvers + 1` |
+| 23 | AlreadyApproved | This account already approved the milestone's current delivery |
 
 ## Accounting invariant
 

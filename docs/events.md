@@ -5,11 +5,13 @@ Every state change emits an event whose first topic is the event name (snake cas
 | Event | Topics | Data | Emitted by |
 |---|---|---|---|
 | `escrow_created` | `escrow_id` | `client`, `freelancer`, `token`, `total_amount`, `arbiter` (or none), `review_period` (seconds), `terms_hash` | `create_escrow` |
+| `approvers_set` | `escrow_id` | `approvers`, `threshold` | `set_approvers` |
+| `approval_recorded` | `escrow_id` | `milestone`, `approver`, `approvals`, `needed` | `approve_milestone`, `co_approve_milestone`, when the threshold is not yet reached |
 | `escrow_funded` | `escrow_id` | `amount` | `fund_escrow` |
 | `milestone_submitted` | `escrow_id` | `milestone`, `submission` (32-byte hash) | `submit_milestone` |
 | `submission_rejected` | `escrow_id` | `milestone` | `reject_submission` |
 | `milestone_auto_approved` | `escrow_id` | `milestone` | `claim_auto_approval` |
-| `milestone_released` | `escrow_id` | `milestone`, `amount` | `approve_milestone`, `claim_auto_approval` |
+| `milestone_released` | `escrow_id` | `milestone`, `amount` | `approve_milestone`, `co_approve_milestone` (once the threshold is reached), `claim_auto_approval` |
 | `milestone_refunded` | `escrow_id` | `milestone`, `amount` | `claim_refund`, `claim_inactive_refund` |
 | `dispute_raised` | `escrow_id` | `milestone`, `raised_by` | `raise_dispute` |
 | `dispute_resolved` | `escrow_id` | `milestone`, `resolved_by`, `to_freelancer`, `to_client` | `resolve_dispute`, `resolve_expired_dispute` (then `resolved_by` is the caller, and the split is even) |

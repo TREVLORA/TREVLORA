@@ -8,6 +8,7 @@
 |---|---|---|
 | Client | Fund, approve, reject a submission, reclaim undelivered milestones after their deadline, raise a dispute, concede a dispute (pay in full), cancel before funding | Cancel after funding, reclaim a milestone the freelancer submitted, touch other escrows |
 | Freelancer | Submit, raise a dispute, cancel before funding, concede a dispute (refund in full), withdraw from the job (refunds unpaid milestones), claim payment after the client's review period (if one was set) | Approve their own work, take more than an approved milestone |
+| Extra approver (optional, fixed before funding) | Approve a submitted milestone, which counts toward the threshold the client set | Reject, dispute, refund or cancel, send funds anywhere but to the freelancer, or approve a delivery that was replaced after they looked (`expected_submission`) |
 | Arbiter (optional, fixed at creation) | Split a **disputed** milestone between client and freelancer | Act on milestones that are not disputed, send funds to anyone else, act on other escrows |
 | Admin | Edit the token allowlist for new escrows, hand over the admin role | Move, freeze or redirect any escrowed funds, change existing escrows, upgrade the contract |
 

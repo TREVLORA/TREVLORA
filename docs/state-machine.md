@@ -23,7 +23,7 @@ stateDiagram-v2
     Pending --> Submitted: submit_milestone (freelancer)
     Submitted --> Submitted: resubmit (restarts review clock)
     Submitted --> Pending: reject_submission (client)
-    Submitted --> Released: approve_milestone (client)
+    Submitted --> Released: approve_milestone (client) or co_approve_milestone (approver), once enough approvals are in
     Submitted --> Released: claim_auto_approval (freelancer, after review period)
     Pending --> Refunded: claim_refund (client, deadline passed, nothing ever submitted)
     Pending --> Refunded: claim_inactive_refund (client, freelancer silent for 30 days, nothing ever submitted)

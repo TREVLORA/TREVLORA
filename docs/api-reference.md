@@ -14,16 +14,16 @@ Body `{ "transaction": "<signed challenge XDR>" }`. Returns `{ token, account, e
 
 ## Documents
 
-Routes take the escrow id from the URL (`400` if it isn't a positive integer) and check your role against the on-chain escrow: `client`, `freelancer` or `arbiter`. Anyone else gets `403`.
+Routes take the escrow id from the URL (`400` if it isn't a positive integer) and check your role against the on-chain escrow: `client`, `freelancer`, `arbiter` or one of the escrow's extra approvers. Anyone else gets `403`.
 
 ### `PUT /escrows/:id/terms`
-Body `{ "content": "..." }`, up to 50,000 bytes. Client, freelancer or arbiter: any party who has the original text can restore it. The SHA-256 of `content` must equal the escrow's on-chain `termsHash`, so nobody can store different text. `403` for anyone who is not a party, `422` on hash mismatch, `413` if too large.
+Body `{ "content": "..." }`, up to 50,000 bytes. Client, freelancer, arbiter or an extra approver: any party who has the original text can restore it. The SHA-256 of `content` must equal the escrow's on-chain `termsHash`, so nobody can store different text. `403` for anyone who is not a party, `422` on hash mismatch, `413` if too large.
 
 ### `PUT /escrows/:id/milestones/:milestone/delivery`
 Body `{ "content": "..." }`, up to 10,000 bytes. Freelancer only. Submit on-chain first: the SHA-256 must equal the milestone's current on-chain `submission`, otherwise `422`. `404` for an unknown milestone.
 
 ### `GET /escrows/:id/documents`
-Returns `{ terms, deliveries }` to the client, freelancer or arbiter. `terms` is `null` if not uploaded (or if the stored text no longer matches the on-chain hash). Each delivery has `milestone`, `hash`, `content`, `createdAt` and `current` (true for the submission under review).
+Returns `{ terms, deliveries }` to the client, freelancer, arbiter or an extra approver. `terms` is `null` if not uploaded (or if the stored text no longer matches the on-chain hash). Each delivery has `milestone`, `hash`, `content`, `createdAt` and `current` (true for the submission under review).
 
 ## Example
 
@@ -68,7 +68,7 @@ Sessions are kept on the server, so a token stops working as soon as its session
 The service can follow the contract's events and keep them in its database (see [operations](operations.md#event-indexer)). These two routes need no sign-in, because everything in them is public on-chain data. They return `503` when the indexer is off, and clients should then read the chain directly.
 
 ### `GET /indexer/escrows?party=G...&limit=200`
-Escrows where the account is client, freelancer or arbiter, newest first: `{ indexedLedger, newestIndexedId, escrows: [{ id, client, freelancer, arbiter, status, updatedAt }] }`. `status` is the status when the indexer last saw an event for that escrow, so read the escrow from the chain for its current state. `indexedLedger` is how far the indexer has read (`null` before its first run). Escrows with an id above `newestIndexedId` may not be listed yet.
+Escrows where the account is client, freelancer, arbiter or an extra approver, newest first: `{ indexedLedger, newestIndexedId, escrows: [{ id, client, freelancer, arbiter, approvers, status, updatedAt }] }`. `status` is the status when the indexer last saw an event for that escrow, so read the escrow from the chain for its current state. `indexedLedger` is how far the indexer has read (`null` before its first run). Escrows with an id above `newestIndexedId` may not be listed yet.
 
 ### `GET /indexer/escrows/:id/events`
 The stored events, oldest first: `{ events: [{ id, type, ledger, at, txHash, data }] }`. In `data`, amounts are decimal strings and hashes are hex.

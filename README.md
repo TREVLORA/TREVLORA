@@ -406,7 +406,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Reusable React components (`@trevlora/ui`)
 - [x] Read-only CLI, rate limiting and a one-command Docker stack
 - [x] Browser end-to-end tests in CI: smoke tests on every PR and a wallet-to-payment Testnet journey ([#6](https://github.com/TREVLORA/TREVLORA/issues/6))
-- [ ] Multi-party approvals
+- [x] Multi-party approvals: extra approvers and an approvals threshold, set before funding
 - [ ] Independent security audit, required before any mainnet deployment
 
 ## 🤝 Contributing

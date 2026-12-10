@@ -42,9 +42,11 @@ Each write simulates first and throws a `TrevloraError` with a `code` (such as `
 | Method | Role |
 |---|---|
 | `createEscrow({ freelancer, token, terms, milestones, arbiter?, reviewPeriod? })` → id | client |
+| `setApprovers(id, approvers, threshold)` | client, before funding |
 | `fundEscrow(id)` | client |
 | `submitMilestone(id, index, delivery)` | freelancer |
 | `approveMilestone(id, index, reviewedSubmission)` / `rejectSubmission(id, index)` | client |
+| `coApproveMilestone(id, index, reviewedSubmission)` | an extra approver named with `setApprovers` |
 | `claimAutoApproval(id, index, submission)` | freelancer, after the review period |
 | `claimRefund(id, index)` | client |
 | `raiseDispute(id, index)` | either |
