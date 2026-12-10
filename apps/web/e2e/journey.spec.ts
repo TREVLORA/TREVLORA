@@ -164,3 +164,45 @@ test("the client's open page picks up the freelancer's delivery without a reload
   await A.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(A.getByText("Awaiting review")).toBeVisible(LONG);
 });
+
+test("an encrypted escrow: the freelancer opens the shared link, reads the terms and delivers, and the client reads the delivery", async () => {
+  const encClient = newAccount();
+  const encFreelancer = newAccount();
+  await Promise.all([encClient, encFreelancer].map(fundWithFriendbot));
+
+  const A = await person(encClient);
+  await A.goto("/escrows/new");
+  await A.getByPlaceholder("G…", { exact: true }).fill(encFreelancer.publicKey());
+  await A.getByLabel(/Encrypt the terms and deliveries end to end/).check();
+  await A.locator("textarea").first().fill(TERMS);
+  await A.getByRole("button", { name: "Create escrow" }).click();
+  const url = await waitForNewEscrow(A);
+  await expect(A.getByText("Matches the fingerprint recorded on-chain")).toBeVisible(LONG);
+  await expect(A.getByText("Build a 3-page website.")).toBeVisible(LONG);
+  await A.getByRole("button", { name: /^Fund / }).click();
+  await expect(A.getByText("In progress").first()).toBeVisible(LONG);
+
+  // The link carries the key in its fragment. Without it the freelancer sees only a locked document.
+  const link = await A.getByLabel("Link with the document key").inputValue();
+  expect(new URL(link).hash).toMatch(/^#k=[A-Za-z0-9_-]{43}$/);
+
+  const B = await person(encFreelancer);
+  await B.goto(url);
+  await B.getByRole("button", { name: "Sign in to view" }).click();
+  await expect(B.getByText("This document is encrypted.")).toBeVisible(LONG);
+  await expect(B.getByText("Build a 3-page website.")).toHaveCount(0);
+
+  await B.goto(link);
+  await expect(B.getByText("Build a 3-page website.")).toBeVisible(LONG);
+  await expect(B.getByText("Encrypted end to end")).toBeVisible(LONG);
+  // The key was moved out of the address bar.
+  expect(B.url()).not.toContain("#k=");
+
+  await B.getByPlaceholder("https://…").first().fill(LINK);
+  await B.getByRole("button", { name: "Submit delivery" }).first().click();
+  await expect(B.getByText("Awaiting review")).toBeVisible(LONG);
+
+  // The client reads the decrypted delivery with the key saved in their browser.
+  await A.reload();
+  await expect(A.locator(`a[href="${LINK}"]`)).toBeVisible(LONG);
+});
