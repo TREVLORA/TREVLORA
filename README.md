@@ -361,7 +361,7 @@ docs/                Architecture, contract reference, security model, integrati
 - **Documents are verifiable, not trusted.** The document service rejects any upload whose SHA-256 doesn't match the on-chain hash, and browsers re-hash what they receive.
 - **The document service is rate limited.** Sign-in is limited per IP address and uploads per wallet. The limits are in memory, so each API process enforces its own.
 
-A [self-review](docs/self-review.md) of the contract and the document service lists 12 findings, 10 of them fixed and the rest design trade-offs. It is **not** an independent audit. Known limitations, such as client inactivity and the fact that stored documents are not end-to-end encrypted, are listed honestly in **[docs/security.md](docs/security.md)**. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
+A [self-review](docs/self-review.md) of the contract and the document service lists 12 findings, 10 of them fixed and the rest design trade-offs. It is **not** an independent audit. Known limitations, such as client inactivity and the fact that stored documents are not encrypted unless the client opts in, are listed honestly in **[docs/security.md](docs/security.md)**. Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md).
 
 ## ☁️ Deploy your own
 
@@ -383,6 +383,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 | [API reference](docs/api-reference.md) | HTTP endpoints, auth and error codes |
 | [Events](docs/events.md) | Contract events and their ordering |
 | [State machine](docs/state-machine.md) | Escrow and milestone transitions |
+| [Encryption](docs/encryption.md) | Optional end-to-end encryption of terms and deliveries |
 | [Deployment](docs/deployment.md) | Hosting the API and web app |
 | [FAQ](docs/faq.md) and [glossary](docs/glossary.md) | Short answers and the terms we use |
 | [Audit readiness](docs/audit-readiness.md) | Where each security property lives in the code and tests |
@@ -402,7 +403,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Review period with auto-approval when a client goes silent
 - [x] Self-review of the contract and document service, with the findings fixed or documented ([docs/self-review.md](docs/self-review.md))
 - [x] Event indexer and history API (RPC keeps about 7 days of events)
-- [ ] Optional end-to-end encryption for stored documents
+- [x] Optional end-to-end encryption for stored documents ([docs/encryption.md](docs/encryption.md))
 - [x] Reusable React components (`@trevlora/ui`)
 - [x] Read-only CLI, rate limiting and a one-command Docker stack
 - [x] Browser end-to-end tests in CI: smoke tests on every PR and a wallet-to-payment Testnet journey ([#6](https://github.com/TREVLORA/TREVLORA/issues/6))
