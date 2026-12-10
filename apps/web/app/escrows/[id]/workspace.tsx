@@ -18,6 +18,8 @@ import { Address } from "@/components/address";
 import { EscrowStatusBadge, MilestoneStatusBadge } from "@/components/status";
 import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/components/ui";
 import { DocContent } from "@/components/doc-content";
+import { DocKeyContext, useDocKeyContext } from "@/components/doc-key-context";
+import { useDocKey } from "@/lib/use-doc-key";
 import { UnconfirmedNotice } from "@/components/unconfirmed";
 import { errorText, useToast } from "@/components/toast";
 
@@ -37,6 +39,8 @@ export function EscrowWorkspace() {
   const [eventsFailed, setEventsFailed] = useState(false);
 
   const validId = /^\d+$/.test(id) && BigInt(id) > 0n;
+
+  const docKey = useDocKey(validId ? BigInt(id) : null);
 
   const [version, setVersion] = useState(0);
   const reload = useCallback(() => setVersion((v) => v + 1), []);
@@ -194,6 +198,7 @@ export function EscrowWorkspace() {
     (escrow.status === "Funded" && role === "freelancer" && !escrow.milestones.some((m) => m.status === "Disputed"));
 
   return (
+    <DocKeyContext.Provider value={docKey}>
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
@@ -364,6 +369,7 @@ export function EscrowWorkspace() {
         </aside>
       </div>
     </div>
+    </DocKeyContext.Provider>
   );
 }
 
@@ -879,6 +885,7 @@ function TermsCard({
   onLoad: () => void;
 }) {
   const { docs } = useWallet();
+  const docKey = useDocKeyContext();
   const toast = useToast();
   const [uploading, setUploading] = useState(false);
   // Only mounted client-side after the escrow loads, so localStorage is available.
@@ -957,7 +964,9 @@ function TermsCard({
           </button>
         </p>
       )}
-      {state === "idle" && documents?.terms && <DocContent content={documents.terms.content} onChain={escrow.termsHash} />}
+      {state === "idle" && documents?.terms && (
+        <DocContent content={documents.terms.content} onChain={escrow.termsHash} docKey={docKey.key} kind="terms" onNeedKey={docKey.setKey} />
+      )}
       {saveable && (
         <Button variant="secondary" onClick={() => downloadText(termsFilename(escrow.id, escrow.termsHash), saveable)}>
           Download a copy of the terms
@@ -1054,6 +1063,7 @@ function Deliveries({
   onUploaded: () => void;
 }) {
   const { docs } = useWallet();
+  const docKey = useDocKeyContext();
   const toast = useToast();
   const [uploading, setUploading] = useState(false);
   const member = role !== "viewer";
@@ -1082,7 +1092,7 @@ function Deliveries({
     <div className="space-y-2 rounded-lg bg-slate-50 p-3">
       <p className="text-xs font-medium text-slate-500">Delivery</p>
       {current ? (
-        <DocContent content={current.content} onChain={m.submission ?? null} />
+        <DocContent content={current.content} onChain={m.submission ?? null} docKey={docKey.key} kind="delivery" onNeedKey={docKey.setKey} />
       ) : member && documents ? (
         <div className="space-y-1">
           <p className="text-sm text-slate-600">
@@ -1109,7 +1119,7 @@ function Deliveries({
           <summary className="cursor-pointer text-slate-600">Earlier submissions ({earlier.length})</summary>
           <div className="mt-2 space-y-3">
             {earlier.map((d) => (
-              <DocContent key={d.hash} content={d.content} onChain={null} />
+              <DocContent key={d.hash} content={d.content} onChain={null} docKey={docKey.key} kind="delivery" onNeedKey={docKey.setKey} />
             ))}
           </div>
         </details>
