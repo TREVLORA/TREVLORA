@@ -401,7 +401,7 @@ Deploy the API on Render first (it provisions PostgreSQL too), then the web app 
 - [x] Testnet deployment and an end-to-end example
 - [x] Review period with auto-approval when a client goes silent
 - [x] Self-review of the contract and document service, with the findings fixed or documented ([docs/self-review.md](docs/self-review.md))
-- [ ] Event indexer and history API (RPC keeps about 7 days of events)
+- [x] Event indexer and history API (RPC keeps about 7 days of events)
 - [ ] Optional end-to-end encryption for stored documents
 - [x] Reusable React components (`@trevlora/ui`)
 - [x] Read-only CLI, rate limiting and a one-command Docker stack
