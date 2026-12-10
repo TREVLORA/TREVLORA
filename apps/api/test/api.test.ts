@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Keypair, TransactionBuilder, Networks } from "@stellar/stellar-sdk";
-import { sha256, type EscrowView } from "@trevlora/sdk";
+import { encryptDocument, generateDocumentKey, sha256, type EscrowView } from "@trevlora/sdk";
 import { createApp, MAX_BODY_BYTES, MAX_DELIVERY_BYTES, MAX_TERMS_BYTES } from "../src/app.js";
 import { issueToken, readToken, type AuthConfig } from "../src/auth.js";
 import { openDb, type Db } from "../src/db.js";
@@ -626,6 +626,31 @@ describe("an extra approver", () => {
   it("is not let in when the escrow does not name them", async () => {
     const stranger = Keypair.random();
     expect((await call("/escrows/1/documents", await login(stranger))).status).toBe(403);
+  });
+});
+
+describe("end-to-end encrypted documents", () => {
+  it("stores and returns the encrypted text as it is, checking its fingerprint like any text", async () => {
+    const key = generateDocumentKey();
+    const terms = await encryptDocument(key, "terms", TERMS);
+    escrow.termsHash = await hex(terms);
+    const up = await call("/escrows/1/terms", await login(client), "PUT", { content: terms });
+    expect(up.status).toBe(200);
+    const docs = (await (await call("/escrows/1/documents", await login(freelancer))).json()) as { terms: { content: string } };
+    expect(docs.terms.content).toBe(terms);
+    expect(docs.terms.content).not.toContain("Build");
+  });
+  it("still refuses encrypted text that is not the one the escrow's fingerprint was made from", async () => {
+    const key = generateDocumentKey();
+    escrow.termsHash = await hex(await encryptDocument(key, "terms", TERMS));
+    // A fresh encryption of the same words has a new nonce, so it is different text with a different hash.
+    const other = await encryptDocument(key, "terms", TERMS);
+    expect((await call("/escrows/1/terms", await login(client), "PUT", { content: other })).status).toBe(422);
+  });
+  it("accepts an encrypted delivery that matches the submission on-chain", async () => {
+    const delivery = await encryptDocument(generateDocumentKey(), "delivery", DELIVERY);
+    escrow.milestones[0].submission = await hex(delivery);
+    expect((await call("/escrows/1/milestones/0/delivery", await login(freelancer), "PUT", { content: delivery })).status).toBe(200);
   });
 });
 
