@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute, containsNul, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute, containsNul, encryptDocument, maxPlaintextBytes, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
@@ -20,6 +20,7 @@ import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/com
 import { DocContent } from "@/components/doc-content";
 import { DocKeyContext, useDocKeyContext } from "@/components/doc-key-context";
 import { useDocKey } from "@/lib/use-doc-key";
+import { deliveryMode } from "@/lib/doc-view";
 import { UnconfirmedNotice } from "@/components/unconfirmed";
 import { errorText, useToast } from "@/components/toast";
 
@@ -400,6 +401,7 @@ function MilestoneRow({
   recipientProblem: string | null;
 }) {
   const { address, trevlora, docs } = useWallet();
+  const docKey = useDocKeyContext();
   const toast = useToast();
   const confirm = useConfirm();
   const [delivery, setDelivery] = useState("");
@@ -407,7 +409,10 @@ function MilestoneRow({
   const outcome = settlement(m.amount, split);
   // Over the limit, the fingerprint would go on-chain and the text could never be stored for the client.
   const deliveryHasNul = containsNul(delivery);
-  const deliveryTooLong = utf8Length(delivery) > MAX_DELIVERY_BYTES || deliveryHasNul;
+  const mode = deliveryMode(documents?.terms?.content, docKey.key);
+  // An encrypted delivery is longer than what was typed, and the service's limit applies to the encrypted text.
+  const deliveryLimit = mode === "encrypted" ? maxPlaintextBytes(MAX_DELIVERY_BYTES) : MAX_DELIVERY_BYTES;
+  const deliveryTooLong = utf8Length(delivery) > deliveryLimit || deliveryHasNul;
   const funded = escrow.status === "Funded";
   const key = (a: string) => `${a}-${m.index}`;
   const id = escrow.id;
@@ -489,8 +494,11 @@ function MilestoneRow({
               className="flex w-full flex-wrap items-end gap-2"
               onSubmit={(e) => {
                 e.preventDefault();
-                const content = delivery.trim();
-                if (!content || deliveryTooLong) return;
+                const typed = delivery.trim();
+                if (!typed || deliveryTooLong || mode === "needs-key") return;
+                void (async () => {
+                // The fingerprint on-chain is of what the service stores, so for an encrypted escrow that is the encrypted text.
+                const content = mode === "encrypted" ? await encryptDocument(docKey.key!, "delivery", typed) : typed;
                 // Keep a local copy so the upload can be retried if the service is unreachable.
                 localStorage.setItem(deliveryKey(id, m.index), content);
                 run(key("submit"), "Delivery submitted on-chain.", () => trevlora.submitMilestone(id, m.index, content)).then(async (res) => {
@@ -504,18 +512,19 @@ function MilestoneRow({
                     toast({ kind: "error", message: `Submitted, but the delivery text wasn't saved for the client (${errorText(err)}). Retry from the milestone.` });
                   }
                 });
+                })();
               }}
             >
               <div className="min-w-60 flex-1">
                 <Field
                   label={m.status === "Submitted" ? "Replace delivery" : "Deliver this milestone"}
-                  error={deliveryHasNul ? "This text contains a NUL character (U+0000), which can't be stored. Remove it, for example by retyping instead of pasting." : deliveryTooLong ? `Too long: ${utf8Length(delivery).toLocaleString("en-US")} bytes. The limit is ${MAX_DELIVERY_BYTES.toLocaleString("en-US")}. Share a link to the work instead.` : undefined}
-                  hint="A link or a note describing the work. Only its fingerprint goes on-chain. The text itself is shared privately with the client and any arbiter."
+                  error={deliveryHasNul ? "This text contains a NUL character (U+0000), which can't be stored. Remove it, for example by retyping instead of pasting." : deliveryTooLong ? `Too long: ${utf8Length(delivery).toLocaleString("en-US")} bytes. The limit is ${deliveryLimit.toLocaleString("en-US")}${mode === "encrypted" ? " once encrypted" : ""}. Share a link to the work instead.` : mode === "needs-key" ? "This escrow's documents are encrypted. Unlock the terms above with the escrow's key before you deliver, so your delivery is encrypted too." : undefined}
+                  hint={mode === "encrypted" ? "A link or a note describing the work. It is encrypted in your browser with this escrow's key before it is stored, so the document service never sees it." : "A link or a note describing the work. Only its fingerprint goes on-chain. The text itself is shared privately with the client and any arbiter."}
                 >
                   <Input value={delivery} onChange={(e) => setDelivery(e.target.value)} placeholder="https://…" />
                 </Field>
               </div>
-              <Button type="submit" disabled={!delivery.trim() || deliveryTooLong} loading={pending === key("submit")} className="mb-5">
+              <Button type="submit" disabled={!delivery.trim() || deliveryTooLong || mode === "needs-key"} loading={pending === key("submit")} className="mb-5">
                 Submit delivery
               </Button>
             </form>
