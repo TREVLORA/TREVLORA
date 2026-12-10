@@ -21,3 +21,14 @@ export async function showDocument(content: string, key: string | null, kind: Do
     return { state: "failed", reason: e instanceof DecryptionError ? e.message : "This document could not be opened" };
   }
 }
+
+/**
+ * How the freelancer's delivery must be stored: as typed, encrypted with the escrow's key, or not
+ * yet possible because the escrow is encrypted and this browser has no key. An escrow is encrypted
+ * when its stored terms are. With no terms to go by, a saved key means the client meant it to be.
+ */
+export function deliveryMode(termsContent: string | null | undefined, key: string | null): "plain" | "encrypted" | "needs-key" {
+  const encrypted = termsContent ? isEncrypted(termsContent) : key !== null;
+  if (!encrypted) return "plain";
+  return key ? "encrypted" : "needs-key";
+}
