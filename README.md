@@ -60,8 +60,9 @@ It is built as reusable infrastructure rather than another marketplace: the cont
 | ⚖️ **Disputes that can't be abused** | A dispute freezes a milestone. Each side can only settle *against themselves* by conceding, unless the client named an arbiter when creating the escrow, who can then split the amount. The freelancer doesn't sign at creation, so they should check the arbiter before starting. |
 | ⏱️ **No surprise refunds** | Deadlines never trigger payouts on their own. A client can reclaim a milestone only if its deadline passed **and** nothing was ever delivered. |
 | 🕐 **Protection from silent clients** | A client can set a review period. If they neither respond nor dispute within it, the freelancer can claim payment. |
+| 👥 **Multi-party approvals** | The client can name up to 5 extra approvers and require several approvals before a milestone is paid, for example a finance lead as well as a project owner. The rule is set before funding, so the freelancer sees it first and can walk away. |
 | 🔍 **Verifiable on-chain** | Every step is a public Stellar transaction. Anyone can look up an escrow with no wallet. |
-| 📄 **Private terms and deliveries** | The agreement text and delivery links are stored off-chain, readable only by the parties, and checked against on-chain hashes so they can't be quietly altered. |
+| 📄 **Private terms and deliveries** | The agreement text and delivery links are stored off-chain, readable only by the parties, and checked against on-chain hashes so they can't be quietly altered. For sensitive work, an opt-in [end-to-end encryption](docs/encryption.md) means the document service only ever holds encrypted text. |
 | 🔁 **Clear change requests** | When a client asks for changes, both sides are told. The freelancer sees the request instead of an apparently empty milestone. If a delivery was replaced after review, the client's page reloads to show the new one. |
 | 🛡️ **Checked before you sign** | Terms over 50,000 bytes, milestone titles over 128 bytes and deliveries over 10,000 bytes are refused before anything is signed. Invalid fields are scrolled into view, and Create stays busy so it can't make duplicate escrows. |
 | 📋 **Dashboard sorted by urgency** | Escrows that need you come first, then disputes. Filter tabs show counts, and the summary tiles filter the list when tapped. |
@@ -117,19 +118,20 @@ stateDiagram-v2
 
 ### Who can do what
 
-| | Client | Freelancer | Arbiter (optional) | Contract admin |
-|---|:---:|:---:|:---:|:---:|
-| Fund the escrow | ✅ | | | |
-| Submit a delivery | | ✅ | | |
-| Approve or request changes | ✅ | | | |
-| Claim payment after the review period | | ✅ | | |
-| Reclaim an undelivered, overdue milestone | ✅ | | | |
-| Raise a dispute | ✅ | ✅ | | |
-| Settle a dispute | pay in full | refund in full | any split | |
-| Cancel before funding | ✅ | ✅ | | |
-| Cancel after funding (refunds unpaid milestones) | | ✅ | | |
-| Edit the token allowlist | | | | ✅ |
-| Move or freeze escrowed funds | ❌ | ❌ | ❌ | ❌ |
+| | Client | Freelancer | Arbiter (optional) | Extra approver (optional) | Contract admin |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Fund the escrow | ✅ | | | | |
+| Submit a delivery | | ✅ | | | |
+| Approve (pays once the threshold is met) | ✅ | | | ✅ | |
+| Request changes | ✅ | | | | |
+| Claim payment after the review period | | ✅ | | | |
+| Reclaim an undelivered, overdue milestone | ✅ | | | | |
+| Raise a dispute | ✅ | ✅ | | | |
+| Settle a dispute | pay in full | refund in full | any split | | |
+| Cancel before funding | ✅ | ✅ | | | |
+| Cancel after funding (refunds unpaid milestones) | | ✅ | | | |
+| Edit the token allowlist | | | | | ✅ |
+| Move or freeze escrowed funds | ❌ | ❌ | ❌ | ❌ | ❌ |
 
 The full rules, error codes and trust model live in [docs/smart-contracts.md](docs/smart-contracts.md) and [docs/security.md](docs/security.md).
 
@@ -143,7 +145,7 @@ The full rules, error codes and trust model live in [docs/smart-contracts.md](do
 </td>
 <td width="50%" valign="top">
 <img src="docs/assets/create.png" alt="Create escrow form">
-<sub><b>Create.</b> Parties, an optional arbiter, token, terms and milestones with deadlines. The total updates as you type.</sub>
+<sub><b>Create.</b> Parties, an optional arbiter and extra approvers, token, terms (optionally encrypted) and milestones with deadlines. The total updates as you type.</sub>
 </td>
 </tr>
 <tr>
@@ -281,13 +283,20 @@ const { value: escrowId } = await trevlora.createEscrow({
     { title: "Final Delivery", amount: "150", deadline: new Date("2027-03-01") },
   ],
 });
+// Optional, before funding: also require a second approver (the client counts as one approval)
+await trevlora.setApprovers(escrowId, ["G…a finance lead"], 2);
 await trevlora.fundEscrow(escrowId);
 
 // Freelancer: deliver. Client: approve, which pays the freelancer in the same transaction
 await trevlora.submitMilestone(escrowId, 0, "https://link-to-the-work");
 await trevlora.approveMilestone(escrowId, 0, reviewedSubmission); // the hash the client reviewed
+// with extra approvers, this records the client's approval; each approver then calls
+// coApproveMilestone(escrowId, 0, reviewedSubmission), and the last one needed pays
 // ...or, if the client never responds within the review period:
 await trevlora.claimAutoApproval(escrowId, 0, submission);
+
+// Optional encryption: pass encryptDocument(key, "terms", text) as `terms`, and share the key out of band.
+// See docs/encryption.md
 
 // Size limits are exported too: MAX_TITLE_BYTES, MAX_TERMS_BYTES, MAX_DELIVERY_BYTES, utf8Length()
 
