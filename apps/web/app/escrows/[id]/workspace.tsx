@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute, containsNul, encryptDocument, maxPlaintextBytes, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
+import { canClaimAutoApproval, canClaimInactiveRefund, canResolveExpiredDispute, containsNul, encryptDocument, isEncrypted, maxPlaintextBytes, MAX_DELIVERY_BYTES, sha256, TrevloraApiError, TrevloraError, utf8Length, type EscrowDocuments, type EscrowEvent, type EscrowView, type MilestoneView } from "@trevlora/sdk";
 import { FundsBar } from "@trevlora/ui";
 import { useWallet } from "@/lib/wallet";
 import { CONTRACT_ID, NETWORK, deliveryKey, termsKey, tokenSymbol } from "@/lib/config";
@@ -20,6 +20,7 @@ import { Button, ButtonLink, Card, Field, Input, Spinner, Textarea } from "@/com
 import { DocContent } from "@/components/doc-content";
 import { DocKeyContext, useDocKeyContext } from "@/components/doc-key-context";
 import { useDocKey } from "@/lib/use-doc-key";
+import { shareLink } from "@/lib/doc-keys";
 import { deliveryMode } from "@/lib/doc-view";
 import { UnconfirmedNotice } from "@/components/unconfirmed";
 import { errorText, useToast } from "@/components/toast";
@@ -976,9 +977,39 @@ function TermsCard({
       {state === "idle" && documents?.terms && (
         <DocContent content={documents.terms.content} onChain={escrow.termsHash} docKey={docKey.key} kind="terms" onNeedKey={docKey.setKey} />
       )}
+      {docKey.key && role !== "viewer" && (
+        <div className="space-y-1 rounded-md border border-slate-200 bg-slate-50 p-3 text-sm">
+          <p className="font-medium text-slate-800">🔒 This escrow&apos;s documents are encrypted</p>
+          <p className="text-xs text-slate-600">
+            {role === "client"
+              ? "Send this link to the freelancer, and to any arbiter or approver. It carries the key, which never goes to the document service. Anyone with it can read the terms and deliveries."
+              : "This browser holds the key. Anyone you give this link to can read the terms and deliveries."}
+          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              readOnly
+              aria-label="Link with the document key"
+              value={shareLink(window.location.origin, escrow.id, docKey.key)}
+              onFocus={(e) => e.currentTarget.select()}
+              className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1 font-mono text-xs"
+            />
+            <Button
+              variant="secondary"
+              onClick={() =>
+                navigator.clipboard
+                  .writeText(shareLink(window.location.origin, escrow.id, docKey.key!))
+                  .then(() => toast({ kind: "success", message: "Link copied. Send it only to people who should read this escrow." }))
+                  .catch(() => toast({ kind: "error", message: "Couldn't copy. Select the link and copy it by hand." }))
+              }
+            >
+              Copy link
+            </Button>
+          </div>
+        </div>
+      )}
       {saveable && (
         <Button variant="secondary" onClick={() => downloadText(termsFilename(escrow.id, escrow.termsHash), saveable)}>
-          Download a copy of the terms
+          {isEncrypted(saveable) ? "Download a copy of the encrypted terms" : "Download a copy of the terms"}
         </Button>
       )}
       {state === "idle" && (
