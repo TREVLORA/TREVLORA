@@ -48,6 +48,13 @@ describe("indexOnce", () => {
     ]);
   });
 
+  it("stores the approvers an escrow names", async () => {
+    const { s } = source([pg([ev(1, 1n)], "cur-1", true)]);
+    await indexOnce(deps(s, chain({ "1": { client: "GA", freelancer: "GB", approvers: ["GX", "GY"] } })));
+    const rows = await db.query<{ approvers: string[] }>("SELECT approvers FROM indexed_escrows");
+    expect(rows).toEqual([{ approvers: ["GX", "GY"] }]);
+  });
+
   it("continues from the saved cursor and follows several pages", async () => {
     const first = source([pg([ev(1, 1n)], "cur-1", false), pg([ev(2, 1n)], "cur-2", true)]);
     const known = { "1": { client: "GA", freelancer: "GB" } };

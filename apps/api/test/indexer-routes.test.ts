@@ -44,6 +44,13 @@ describe("GET /indexer/escrows", () => {
     expect(body.escrows.map((e) => e.id)).toEqual([3, 2]);
   });
 
+  it("finds an escrow where the party is only an extra approver, and lists the approvers", async () => {
+    const approver = Keypair.random().publicKey();
+    await db.query("UPDATE indexed_escrows SET approvers = ARRAY[$1] WHERE contract_id = 'C1' AND escrow_id = 1", [approver]);
+    const body = (await (await make(true).request(`/indexer/escrows?party=${approver}`)).json()) as { escrows: { id: number; approvers: string[] }[] };
+    expect(body.escrows).toEqual([expect.objectContaining({ id: 1, approvers: [approver] })]);
+  });
+
   it("honours the limit", async () => {
     const body = (await (await make(true).request(`/indexer/escrows?party=${A}&limit=1`)).json()) as { escrows: unknown[] };
     expect(body.escrows).toHaveLength(1);

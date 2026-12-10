@@ -76,11 +76,11 @@ export async function indexOnce({ db, source, chain, contractId, maxPages = 20 }
       const escrow = await chain.getEscrow(id);
       if (!escrow) continue;
       await db.query(
-        `INSERT INTO indexed_escrows (contract_id, escrow_id, client, freelancer, arbiter, status, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, now())
+        `INSERT INTO indexed_escrows (contract_id, escrow_id, client, freelancer, arbiter, status, approvers, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now())
          ON CONFLICT (contract_id, escrow_id) DO UPDATE
-           SET client = $3, freelancer = $4, arbiter = $5, status = $6, updated_at = now()`,
-        [contractId, id.toString(), escrow.client, escrow.freelancer, escrow.arbiter ?? null, escrow.status],
+           SET client = $3, freelancer = $4, arbiter = $5, status = $6, approvers = $7, updated_at = now()`,
+        [contractId, id.toString(), escrow.client, escrow.freelancer, escrow.arbiter ?? null, escrow.status, escrow.approvers ?? []],
       );
       escrows++;
     }

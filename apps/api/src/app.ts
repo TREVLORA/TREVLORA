@@ -221,7 +221,7 @@ export function createApp(deps: AppDeps) {
     if (!escrow) return c.json({ error: "Escrow not found" }, 404);
     const account = c.get("account");
     const role: Role | null =
-      account === escrow.client ? "client" : account === escrow.freelancer ? "freelancer" : account === escrow.arbiter ? "arbiter" : null;
+      account === escrow.client ? "client" : account === escrow.freelancer ? "freelancer" : account === escrow.arbiter ? "arbiter" : escrow.approvers?.includes(account) ? "approver" : null;
     if (!role) return c.json({ error: "Only the parties of this escrow can access its documents" }, 403);
     return { id, escrow, role };
   }
@@ -321,7 +321,7 @@ export function createApp(deps: AppDeps) {
   const indexerOff = (c: Context<Env>) =>
     c.json({ error: "The event indexer is not running on this server. Read from the chain instead." }, 503);
 
-  /** Escrows where `party` is the client, freelancer or arbiter, newest first. */
+  /** Escrows where `party` is the client, freelancer, arbiter or an extra approver, newest first. */
   app.get("/indexer/escrows", readByIp, async (c) => {
     if (!deps.indexer) return indexerOff(c);
     const party = c.req.query("party") ?? "";
@@ -329,9 +329,9 @@ export function createApp(deps: AppDeps) {
       return c.json({ error: "Pass party=<a Stellar address>" }, 400);
     }
     const limit = Math.min(Math.max(Number(c.req.query("limit") ?? 200) || 200, 1), 500);
-    const rows = await db.query<{ escrow_id: string; client: string; freelancer: string; arbiter: string | null; status: string; updated_at: string }>(
-      `SELECT escrow_id::text, client, freelancer, arbiter, status, updated_at FROM indexed_escrows
-       WHERE contract_id = $1 AND (client = $2 OR freelancer = $2 OR arbiter = $2)
+    const rows = await db.query<{ escrow_id: string; client: string; freelancer: string; arbiter: string | null; approvers: string[]; status: string; updated_at: string }>(
+      `SELECT escrow_id::text, client, freelancer, arbiter, approvers, status, updated_at FROM indexed_escrows
+       WHERE contract_id = $1 AND (client = $2 OR freelancer = $2 OR arbiter = $2 OR $2 = ANY(approvers))
        ORDER BY escrow_id DESC LIMIT $3`,
       [contractId, party, limit],
     );
@@ -343,7 +343,7 @@ export function createApp(deps: AppDeps) {
       // The newest ledger the indexer has read. Anything newer is not in this answer yet.
       indexedLedger: state[0] ? Number(state[0].ledger) : null,
       escrows: rows.map((r) => ({
-        id: Number(r.escrow_id), client: r.client, freelancer: r.freelancer, arbiter: r.arbiter, status: r.status, updatedAt: r.updated_at,
+        id: Number(r.escrow_id), client: r.client, freelancer: r.freelancer, arbiter: r.arbiter, approvers: r.approvers ?? [], status: r.status, updatedAt: r.updated_at,
       })),
     });
   });
@@ -380,4 +380,4 @@ export function createApp(deps: AppDeps) {
   return app;
 }
 
-type Role = "client" | "freelancer" | "arbiter";
+type Role = "client" | "freelancer" | "arbiter" | "approver";

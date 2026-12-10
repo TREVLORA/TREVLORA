@@ -95,6 +95,14 @@ CREATE INDEX IF NOT EXISTS indexed_escrows_client_idx ON indexed_escrows (contra
 CREATE INDEX IF NOT EXISTS indexed_escrows_freelancer_idx ON indexed_escrows (contract_id, freelancer);
 CREATE INDEX IF NOT EXISTS indexed_escrows_arbiter_idx ON indexed_escrows (contract_id, arbiter);`,
   },
+  {
+    id: 4,
+    name: "indexed approvers",
+    sql: `
+-- The extra approvers an escrow names, so each can find the escrows waiting on them.
+ALTER TABLE indexed_escrows ADD COLUMN IF NOT EXISTS approvers TEXT[] NOT NULL DEFAULT '{}';
+CREATE INDEX IF NOT EXISTS indexed_escrows_approvers_idx ON indexed_escrows USING GIN (approvers);`,
+  },
 ];
 
 export interface MigrationStatus {

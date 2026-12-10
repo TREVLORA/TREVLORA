@@ -613,6 +613,22 @@ describe("the arbiter", () => {
   });
 });
 
+describe("an extra approver", () => {
+  it("can read the documents and the terms, but cannot upload a delivery", async () => {
+    const approver = Keypair.random();
+    escrow.approvers = [approver.publicKey()];
+    await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });
+    const a = await login(approver);
+    const docs = (await (await call("/escrows/1/documents", a)).json()) as { terms: { content: string } };
+    expect(docs.terms.content).toBe(TERMS);
+    expect((await call("/escrows/1/milestones/0/delivery", a, "PUT", { content: DELIVERY })).status).toBe(403);
+  });
+  it("is not let in when the escrow does not name them", async () => {
+    const stranger = Keypair.random();
+    expect((await call("/escrows/1/documents", await login(stranger))).status).toBe(403);
+  });
+});
+
 describe("stale documents", () => {
   it("does not return terms that no longer match the on-chain hash", async () => {
     await call("/escrows/1/terms", await login(client), "PUT", { content: TERMS });

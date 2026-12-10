@@ -56,8 +56,8 @@ describe("migrate", () => {
   it("upgrades from a partly migrated database by running only what is missing", async () => {
     const db = fresh();
     await migrate(db, [MIGRATIONS[0]]);
-    expect((await migrationStatus(db)).pending.map((m) => m.id)).toEqual([2, 3]);
-    expect(await migrate(db)).toEqual([2, 3]);
+    expect((await migrationStatus(db)).pending.map((m) => m.id)).toEqual([2, 3, 4]);
+    expect(await migrate(db)).toEqual([2, 3, 4]);
   });
 
   it("applies a migration all or nothing", async () => {
