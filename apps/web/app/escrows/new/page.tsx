@@ -210,7 +210,7 @@ function NewEscrowForm({ address }: { address: string }) {
           error={show("approvers")}
           hint={`Other people on your side, for example a finance lead, whose approval a payment can need. One address per line, up to ${MAX_APPROVERS}. They can read the terms and deliveries and approve, but they can't reject, dispute or move money anywhere else. The freelancer sees them before you fund, and can walk away.`}
         >
-          <Textarea rows={2} value={approvers} onChange={(e) => setApprovers(e.target.value)} placeholder="G… (leave empty for just you)" className="font-mono" aria-invalid={!!show("approvers")} />
+          <Textarea aria-label="Extra approvers" rows={2} value={approvers} onChange={(e) => setApprovers(e.target.value)} placeholder="G… (leave empty for just you)" className="font-mono" aria-invalid={!!show("approvers")} />
         </Field>
         {approverList.length > 0 && (
           <Field
@@ -274,7 +274,7 @@ function NewEscrowForm({ address }: { address: string }) {
           error={show("terms")}
           hint="Scope, acceptance criteria, revisions. Only a SHA-256 fingerprint goes on-chain. The full text is stored privately where only you, the freelancer, any arbiter and any extra approvers can read it, and each of you can check it against the fingerprint."
         >
-          <Textarea value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" aria-invalid={!!show("terms")} />
+          <Textarea aria-label="Terms of the work" value={terms} onChange={(e) => setTerms(e.target.value)} rows={5} placeholder="Build a 5-page marketing website…" aria-invalid={!!show("terms")} />
         </Field>
       </Card>
 

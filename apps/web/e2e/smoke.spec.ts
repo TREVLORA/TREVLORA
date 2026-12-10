@@ -183,10 +183,10 @@ test.describe("on a phone", () => {
 
     // Text the document service or the contract would reject is refused before anything is signed.
     await first.fill(newAccount().publicKey());
-    await page.locator("textarea").fill("y".repeat(50_001));
+    await page.getByLabel("Terms of the work", { exact: true }).fill("y".repeat(50_001));
     await create.click();
     await expect(page.getByText(/limit is 50,000/)).toBeVisible();
-    await page.locator("textarea").fill("Fine terms.");
+    await page.getByLabel("Terms of the work", { exact: true }).fill("Fine terms.");
     await page.getByLabel(/1\. Title/).fill("x".repeat(129));
     await create.click();
     await expect(page.getByText(/Keep it under 128 bytes/)).toBeVisible();

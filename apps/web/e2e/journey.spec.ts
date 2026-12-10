@@ -55,7 +55,7 @@ async function waitForNewEscrow(page: Page): Promise<string> {
 async function createAndFund(page: Page, freelancerKey: Keypair): Promise<string> {
   await page.goto("/escrows/new");
   await page.getByPlaceholder("G…", { exact: true }).fill(freelancerKey.publicKey());
-  await page.locator("textarea").fill(TERMS);
+  await page.getByLabel("Terms of the work", { exact: true }).fill(TERMS);
   await page.getByRole("button", { name: "Create escrow" }).click();
   const url = await waitForNewEscrow(page);
   await expect(page.getByText("Waiting for the client to fund")).toBeVisible(LONG);
@@ -80,7 +80,7 @@ test("client creates and funds, freelancer delivers, client approves and pays", 
   const A = await person(client);
   await A.goto("/escrows/new");
   await A.getByPlaceholder("G…", { exact: true }).fill(freelancer.publicKey());
-  await A.locator("textarea").fill(TERMS);
+  await A.getByLabel("Terms of the work", { exact: true }).fill(TERMS);
   await A.getByRole("button", { name: "Create escrow" }).click();
   escrowUrl = await waitForNewEscrow(A);
 
@@ -174,7 +174,7 @@ test("an encrypted escrow: the freelancer opens the shared link, reads the terms
   await A.goto("/escrows/new");
   await A.getByPlaceholder("G…", { exact: true }).fill(encFreelancer.publicKey());
   await A.getByLabel(/Encrypt the terms and deliveries end to end/).check();
-  await A.locator("textarea").first().fill(TERMS);
+  await A.getByLabel("Terms of the work", { exact: true }).fill(TERMS);
   await A.getByRole("button", { name: "Create escrow" }).click();
   const url = await waitForNewEscrow(A);
   await expect(A.getByText("Matches the fingerprint recorded on-chain")).toBeVisible(LONG);
