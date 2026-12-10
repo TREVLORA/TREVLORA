@@ -19,7 +19,9 @@ export function shouldRefresh(state: { visible: boolean; paused: boolean }): boo
 export function useAutoRefresh(refresh: () => void, paused: boolean, everyMs = REFRESH_EVERY_MS) {
   // Keep the latest values in a ref so the listeners are set up once and never go stale.
   const latest = useRef({ refresh, paused });
-  latest.current = { refresh, paused };
+  useEffect(() => {
+    latest.current = { refresh, paused };
+  });
 
   useEffect(() => {
     const tick = () => {

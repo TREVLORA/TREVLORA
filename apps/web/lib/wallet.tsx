@@ -155,7 +155,10 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     [address],
   );
 
-  docsRef.current = docs;
+  // Read only when disconnecting, so it is enough to keep it current after each render.
+  useEffect(() => {
+    docsRef.current = docs;
+  }, [docs]);
 
   const value = useMemo(
     () => ({ address, connecting, connect, disconnect, networkWarning, trevlora, docs }),
