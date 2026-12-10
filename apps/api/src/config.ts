@@ -7,7 +7,7 @@ import { DEFAULT_POOL, type PoolSettings } from "./db.js";
 /** A short secret makes session tokens and the derived sign-in key guessable. */
 export const MIN_PRODUCTION_SECRET = 32;
 
-const DEFAULT_CONTRACT = "CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL";
+const DEFAULT_CONTRACT = "CCBBEKVYOWP3Y2ZG4PKPCNJV2TA25ZXHPAUJBDBOSPQ64XG35WLLYSC6";
 
 /** Read a non-negative whole number from the environment. A typo must stop startup, not quietly switch a safeguard off. */
 function whole(env: NodeJS.ProcessEnv, name: string, fallback: number): number {

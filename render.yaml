@@ -25,7 +25,7 @@ services:
       - key: TRUST_PROXY
         value: "true"
       - key: TREVLORA_CONTRACT_ID
-        value: CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL
+        value: CCBBEKVYOWP3Y2ZG4PKPCNJV2TA25ZXHPAUJBDBOSPQ64XG35WLLYSC6
       # Set this to your web app's URL (for example https://trevlora.vercel.app) after deploying it.
       - key: ALLOWED_ORIGINS
         sync: false

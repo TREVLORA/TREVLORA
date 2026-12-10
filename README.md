@@ -168,7 +168,7 @@ The full rules, error codes and trust model live in [docs/smart-contracts.md](do
 
 The escrow contract is deployed on Stellar Testnet:
 
-[`CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL`](https://stellar.expert/explorer/testnet/contract/CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL)
+[`CCBBEKVYOWP3Y2ZG4PKPCNJV2TA25ZXHPAUJBDBOSPQ64XG35WLLYSC6`](https://stellar.expert/explorer/testnet/contract/CCBBEKVYOWP3Y2ZG4PKPCNJV2TA25ZXHPAUJBDBOSPQ64XG35WLLYSC6)
 
 A complete $500 escrow (three milestones, paid in native XLM) run on this contract by `examples/basic-escrow` as escrow #3, every step verifiable:
 
@@ -209,7 +209,7 @@ This creates two throwaway accounts, then runs create → fund → submit → ap
 
 ```bash
 TREVLORA_API_URL=http://localhost:8787 \
-TREVLORA_CONTRACT_ID=CDVAWSRRRQN575G2LVJ6KDWLBAF2SLFWKAOIC2HJD4BZ25TSGA2GZTNL \
+TREVLORA_CONTRACT_ID=CCBBEKVYOWP3Y2ZG4PKPCNJV2TA25ZXHPAUJBDBOSPQ64XG35WLLYSC6 \
 pnpm --filter @trevlora/example-basic-escrow start
 ```
 
