@@ -125,10 +125,11 @@ test("a dispute freezes a milestone until the client concedes", async () => {
   await Promise.all([disputeClient, disputeFreelancer].map(fundWithFriendbot));
 
   const A = await person(disputeClient);
-  A.on("dialog", (d) => d.accept());
   const url = await createAndFund(A, disputeFreelancer);
 
+  // Raising a dispute asks first, in an in-app modal rather than a native dialog.
   await A.getByRole("button", { name: "Raise dispute" }).first().click();
+  await A.getByRole("dialog").getByRole("button", { name: "Raise dispute" }).click();
   await expect(A.getByText(/Payment is frozen until it.s settled/)).toBeVisible(LONG);
   await expect(A.getByText("Disputed").first()).toBeVisible(LONG);
 
