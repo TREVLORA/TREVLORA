@@ -1,5 +1,3 @@
-import { Buffer } from "buffer";
-
 /**
  * Optional end-to-end encryption for an escrow's documents.
  *
@@ -24,8 +22,15 @@ const KEY_BYTES = 32;
 const IV_BYTES = 12;
 const TAG_BYTES = 16;
 
-const b64url = (b: Uint8Array) => Buffer.from(b).toString("base64url");
-const fromB64url = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
+// Not `Buffer`: the browser polyfill for it has no "base64url" encoding, though Node's does, so it
+// would pass in tests and throw in the app.
+const b64url = (b: Uint8Array) =>
+  btoa(Array.from(b, (c) => String.fromCharCode(c)).join(""))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+const fromB64url = (s: string) =>
+  Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
 /** A new random document key, as 43 URL-safe characters. */
 export function generateDocumentKey(): string {
@@ -76,13 +81,20 @@ export async function decryptDocument(key: string, kind: DocumentKind, envelope:
   if (!isEncrypted(envelope)) throw new DecryptionError("This text is not encrypted");
   const [ivPart, ctPart, ...rest] = envelope.slice(ENVELOPE_PREFIX.length).split(".");
   if (!ivPart || !ctPart || rest.length) throw new DecryptionError("This encrypted text is damaged");
-  const iv = fromB64url(ivPart);
+  let iv: Uint8Array;
+  let ciphertext: Uint8Array;
+  try {
+    iv = fromB64url(ivPart);
+    ciphertext = fromB64url(ctPart);
+  } catch {
+    throw new DecryptionError("This encrypted text is damaged");
+  }
   if (iv.length !== IV_BYTES) throw new DecryptionError("This encrypted text is damaged");
   try {
     const opened = await globalThis.crypto.subtle.decrypt(
       { name: "AES-GCM", iv: iv as BufferSource, additionalData: aad(kind) },
       await importKey(key),
-      fromB64url(ctPart) as BufferSource,
+      ciphertext as BufferSource,
     );
     return new TextDecoder("utf-8", { fatal: true }).decode(opened);
   } catch (e) {

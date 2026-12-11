@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   DecryptionError,
   ENVELOPE_PREFIX,
@@ -12,6 +12,22 @@ import {
 } from "./crypto.js";
 import { sha256 } from "./hash.js";
 import { containsNul, utf8Length } from "./limits.js";
+
+describe("base64url without Buffer", () => {
+  // The browser's Buffer polyfill has no "base64url" encoding, so the code must not lean on it.
+  afterEach(() => vi.restoreAllMocks());
+  it("encodes a key the way the standard does, including the - and _ characters", () => {
+    const bytes = Uint8Array.from({ length: 32 }, (_, i) => [0xfb, 0xff, 0xfe][i % 3]);
+    vi.spyOn(globalThis.crypto, "getRandomValues").mockImplementation(((a: Uint8Array) => (a.set(bytes), a)) as never);
+    const key = generateDocumentKey();
+    expect(key).toBe(Buffer.from(bytes).toString("base64url"));
+    expect(key).toMatch(/[-_]/);
+    expect(isDocumentKey(key)).toBe(true);
+  });
+  it("reports characters outside the alphabet as damage", async () => {
+    await expect(decryptDocument(generateDocumentKey(), "terms", `${ENVELOPE_PREFIX}!!!!.!!!!`)).rejects.toThrow(DecryptionError);
+  });
+});
 
 describe("document keys", () => {
   it("are random, URL safe and recognisable", () => {
