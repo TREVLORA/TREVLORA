@@ -179,7 +179,7 @@ test("an encrypted escrow: the freelancer opens the shared link, reads the terms
   await A.getByRole("button", { name: "Create escrow" }).click();
   const url = await waitForNewEscrow(A);
   await expect(A.getByText("Matches the fingerprint recorded on-chain")).toBeVisible(LONG);
-  await expect(A.getByText("Build a 3-page website.")).toBeVisible(LONG);
+  await expect(A.getByRole("paragraph").filter({ hasText: "Build a 3-page website." })).toBeVisible(LONG);
   await A.getByRole("button", { name: /^Fund / }).click();
   await expect(A.getByText("In progress").first()).toBeVisible(LONG);
 
