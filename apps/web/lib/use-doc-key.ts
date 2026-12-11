@@ -31,12 +31,18 @@ export function useDocKey(id: bigint | string | null): { key: string | null; set
 
   useEffect(() => {
     if (id === null) return;
-    const fromLink = keyFromFragment(window.location.hash);
-    if (!fromLink) return;
-    saveDocKey(id, fromLink);
-    // Keep the key out of the address bar, history entries and anything the person copies from it.
-    window.history.replaceState(null, "", window.location.pathname + window.location.search);
-    notify();
+    function takeFromLink() {
+      const fromLink = keyFromFragment(window.location.hash);
+      if (!fromLink || id === null) return;
+      saveDocKey(id, fromLink);
+      // Keep the key out of the address bar, history entries and anything the person copies from it.
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      notify();
+    }
+    takeFromLink();
+    // Opening a share link while already on this escrow only changes the fragment, so the page is not reloaded.
+    window.addEventListener("hashchange", takeFromLink);
+    return () => window.removeEventListener("hashchange", takeFromLink);
   }, [id]);
 
   const setKey = useCallback(
