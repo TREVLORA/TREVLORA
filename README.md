@@ -231,6 +231,8 @@ pnpm --filter @trevlora/web e2e               # browser smoke tests (Playwright)
 pnpm --filter @trevlora/web e2e:journey       # wallet-to-payment journey on Testnet
 ```
 
+The API tests boot an in-memory Postgres (PGlite) per file, which can be slow on a cold start, so `apps/api/vitest.config.ts` raises the test and hook timeouts to 30 seconds.
+
 Smoke tests run on every pull request. The Testnet journey runs as its own workflow, so a Testnet outage never blocks a PR.
 </details>
 
