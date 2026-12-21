@@ -15,8 +15,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@electric-sql/pglite": "^0.6.2",
-    "@hono/node-server": "^2.1.11",
+    "@electric-sql/pglite": "^0.6.3",
+    "@hono/node-server": "^2.1.13",
     "@stellar/stellar-sdk": "^16",
     "@trevlora/sdk": "workspace:^",
     "hono": "^4.13.23",
@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "^22",
     "@types/pg": "^8.23.1",
-    "tsx": "^4.20.0",
+    "tsx": "^4.23.16",
     "typescript": "^5.9",
     "vitest": "^3.2"
   }
