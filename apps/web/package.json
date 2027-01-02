@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "@creit.tech/stellar-wallets-kit": "^2.8.0",
-    "@stellar/stellar-sdk": "^16",
+    "@stellar/stellar-sdk": "^17",
     "@trevlora/sdk": "workspace:^",
     "@trevlora/ui": "workspace:^",
     "next": "16.5.0",
